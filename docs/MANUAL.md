@@ -387,8 +387,8 @@ MIDI comes in over USB and the TRS jack, and goes out over USB.
   play. Its four knobs send CC 20, 21, 22 and 23 on the same channel, 0 .. 127: in Loopy Pro, use
   MIDI learn on any control and turn the knob. OCT- / OCT+ on this page move the keys an octave.
 - The story's own MIDI out (the parts on 1, 2, 3, 10, and the clock) is the System page's
-  MIDI out knob, separate: turn it off if you only want the keys and knobs going to Loopy. The
-  clock keeps Loopy in time either way while it is on.
+  MIDI out knob, separate. Leave it on to keep Loopy in time: the clock goes with it. Set Loopy's
+  instruments to listen on the Controller's channel only, so the parts' notes don't play them.
 
 ### Screen reader
 
