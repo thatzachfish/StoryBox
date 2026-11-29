@@ -28,7 +28,12 @@ wait 600
 tapkey 0
 wait 600
 tapkey 2
-wait 3500
+wait 600
+# (0.10.2) the first loop, in its own time: REC on the one; 4 beats (Length 4), the tempo from it
+tap REC
+wait 300
+said LOOP 4 BEATS
+wait 3000
 expect gstate 1
 expect gnotes 4
 expect gbeats 4

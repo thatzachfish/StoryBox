@@ -145,6 +145,7 @@ static struct {
     uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
     int8_t g_last;                     /* the last drum played (its name, big) */
     uint32_t grec_t, gedit_t;          /* REC, EDIT: pressed when (held: clear, redo) */
+    uint16_t g_bpmn;                   /* (0.10.2) the tempos the first loop has set, seen */
     uint8_t kout[NKEYS];               /* (0.9) each key's note sent out (+1; 0 none), for its note off */
     uint8_t lead;                      /* LEAD (EDIT): the keys play the lead */
     uint8_t edit_done;                 /* EDIT held: the next chord went this hold */
@@ -1624,6 +1625,16 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 en_grec(lane, EN_GREC);
                 if (!en_playing)
                     en_play(1);
+                {
+                    int k, any = 0;
+                    for (k = 0; k < EN_GL; k++)
+                        if (en_g_state[k] != EN_GS_EMPTY && k != lane)
+                            any = 1;
+                    if (st == EN_GS_EMPTY && !any) {   /* (0.10.2) the first loop: in your own time */
+                        say("ARMED", "PLAY; REC ON THE ONE");
+                        break;
+                    }
+                }
                 say(G_LANE[lane], st == EN_GS_EMPTY ? (ui.glen[lane] ? "ARMED: PLAY" : "ARMED: PLAY, THEN REC")
                                   : st == EN_GS_ARM ? "NOT ARMED" : st == EN_GS_REC ? "LOOPING"
                                   : st == EN_GS_PLAY ? "OVERDUB" : "PLAYING");
@@ -1661,6 +1672,23 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
         default:
             break;
         }
+    }
+    if (en_g_bpmn != ui.g_bpmn) {                /* (0.10.2) the first loop set the tempo: the knob and the story agree */
+        char t[24], *p = t;
+        ui.g_bpmn = en_g_bpmn;
+        proj.par[P_TEMPO] = en_g_bpm;
+        mark_dirty();
+        itoa_u(en_g_beats, p);
+        while (*p)
+            p++;
+        for (const char *q = " BEATS, "; *q; )
+            *p++ = *q++;
+        itoa_u(en_g_bpm, p);
+        while (*p)
+            p++;
+        for (const char *q = " BPM"; (*p++ = *q++); )
+            ;
+        say("LOOP", t);
     }
     if ((btn >> B_REC & 1u) && ui.grec_t && now - ui.grec_t >= 800u) {   /* REC held: the lane cleared */
         ui.grec_t = 0;
@@ -2206,7 +2234,8 @@ static void draw_head(void)                     /* along the very top: the page 
     int32_t x, pg = ui.help == B_HOME + 1 ? -1 : ui.view < NPAGES ? page_pos(ui.view) : -1;
     /* (0.10.1) Groove: a metronome: a small circle blinking on each beat, yellow on the bar's first */
     const uint32_t gt = en_g_tick, bt = gt % EN_GPPQ, bar1 = gt % ((uint32_t)en_bar_len * (EN_GPPQ / 4u)) < EN_GPPQ;
-    const int blink = ui.groove && en_playing ? (bt < EN_GPPQ / 5u ? (bar1 ? 2 : 1) : 0) + 4 : 0;
+    const int blink = ui.groove && en_playing && !en_g_free ? (bt < EN_GPPQ / 5u ? (bar1 ? 2 : 1) : 0) + 4 : 0;   /* (not
+                                                  * while the first loop is played in its own time) */
     uint32_t h = hash(hash(hash(2166136261u, (uint32_t)ui.view | (uint32_t)ui.help << 8), (uint32_t)(batt() + 1)), (uint32_t)blink);
     if (h == ui.sig[3])
         return;
@@ -3212,7 +3241,7 @@ static void g_lane_row(int l, int32_t y, int32_t h)
     cv_rect(x0 + (int32_t)en_g_pos[l] * w / len, by - 2, 2, bh + 4, rec ? K_ALERT : out ? K_LINE : K_TEXT);
     itoa_u((uint32_t)(st == EN_GS_REC ? en_g_pos[l] / EN_GPPQ : beats), t);
     cv_text(206, y + 2, &FONT_XS, t, rec ? K_ALERT : K_TEXT);
-    cv_text(206, y + h - 14, &FONT_XS, st == EN_GS_REC ? "so far" : "beats", K_DIM);
+    cv_text(206, y + h - 14, &FONT_XS, st == EN_GS_REC ? (en_g_free ? "free" : "so far") : "beats", K_DIM);
 }
 static void draw_groove(void)
 {

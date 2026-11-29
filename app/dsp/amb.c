@@ -33,7 +33,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Density", 0, 100, 40},  {"Evolve", 0, 100, 35},   {"Drift", 0, 100, 25},    {"Density", 0, 100, 35},
     {"Echo", 0, 100, 45},     {"Echo time", 0, 5, 3},   {"Reverb", 0, 100, 65},   {"Size", 0, 100, 80},
     {"Bright", 0, 100, 40},   {"Swell", 0, 100, 60},    {"Bell tone", 0, 100, 50}, {"Motion", 0, 100, 50},
-    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 120, 72},   {"Root", 0, 11, 2},
+    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 160, 72},   {"Root", 0, 11, 2},
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 4, 0},
     {"Bass sound", 0, 5, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},     {"Freedom", 0, 100, 100},
@@ -2496,14 +2496,18 @@ static const uint16_t GOFF[EN_GL] = {0, 160, 416, 608}, GCAP[EN_GL] = {160, 256,
 typedef struct {
     uint16_t n, base, len, want;                 /* notes; the recorded loop (ticks, 0: none), as it plays; Length set
                                                   * (beats, 0 Auto) */
-    uint8_t state, pass, mute, pend;
+    uint8_t state, pass, mute, pend, free;       /* (0.10.2) free: the groove's first loop, played in your own time */
     int32_t origin;                              /* the tick its loop starts on */
+    uint32_t s0;                                 /* (free) the sample its first note fell on */
 } glane_t;
 static glane_t gl[EN_GL];
 volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];
 volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
 volatile uint32_t en_g_tick;
 volatile float en_g_glow[EN_GL];
+volatile uint8_t en_g_free, en_g_bpm, en_g_beats;   /* (0.10.2) a first loop in its own time; the tempo and beats it set */
+volatile uint16_t en_g_bpmn;                     /* (counts the tempos set, for the screen) */
+static uint32_t g_samp;                          /* samples since Groove began */
 static int32_t g_ti;                             /* ticks since PLAY: whole, and the tick's part gone (no doubles on
                                                   * the FM-1) */
 static float g_fr;
@@ -2598,11 +2602,72 @@ static void g_close(int l, int ticks)            /* the first pass ends: the loo
     L->state = EN_GS_PLAY;
     g_pub(l);
 }
+/* (0.10.2) the groove's first loop, played in your own time, closed by REC on the next downbeat: taken to be 4, 8, 16
+ * or 32 beats (a Length set: that), whichever makes a tempo nearest the story's; the tempo set from it, the notes put
+ * on its grid (a step tighter than the quantize, as with a Length set), and the clock started from its top */
+static void g_free_close(int l)
+{
+    glane_t *L = &gl[l];
+    en_gev_t *e = &gev[GOFF[l]];
+    const float d = (float)(g_samp - L->s0) * (1000.0f / EN_SR), cur = (float)par[P_TEMPO];
+    static const uint8_t NB[4] = {4, 8, 16, 32};
+    float best = 1e9f, bpm = cur;
+    int beats = 4, i, k, qs = g_q + 1;
+    for (k = 0; k < 4; k++) {
+        const int n = L->want ? L->want : NB[k];
+        const float b = (float)n * 60000.0f / fm_maxf(d, 200.0f), r = b > cur ? b / cur : cur / b,
+                    out = b < 30.0f ? 30.0f / b : b > 160.0f ? b / 160.0f : 1.0f;   /* (out of range: last resort) */
+        if (r * out * out < best) {
+            best = r * out * out;
+            beats = n;
+            bpm = fm_clampf(b, 30.0f, 160.0f);
+        }
+        if (L->want)
+            break;
+    }
+    par[P_TEMPO] = (int16_t)(bpm + 0.5f);
+    tempo_set();
+    en_g_bpm = (uint8_t)par[P_TEMPO];
+    en_g_beats = (uint8_t)beats;
+    en_g_bpmn++;
+    {
+        const int32_t len = beats * EN_GPPQ;
+        for (i = 0; i < L->n; i++) {             /* milliseconds to ticks, on the grid */
+            int32_t t = (int32_t)((float)e[i].t * (float)len / fm_maxf(d, 1.0f) + 0.5f), q;
+            q = (t + EN_GPPQ / 8) / (EN_GPPQ / 4) * (EN_GPPQ / 4);
+            if (qs >= 2)
+                t = q;
+            else if (qs == 1)
+                t += (q - t) / 2;
+            t %= len;
+            e[i].t = (uint16_t)t;
+        }
+    }
+    L->free = 0;
+    en_g_free = 0;
+    g_close(l, beats * EN_GPPQ);                 /* (sorted there) */
+    play_start(1);                               /* the clock from the loop's top: now */
+    en_playing = 1;
+}
 static void g_record(int l, int note, int vel)   /* a note played while the lane records: where it was heard */
 {
     glane_t *L = &gl[l];
     en_gev_t *e = &gev[GOFF[l]];
     int32_t t = g_now() - L->origin, q, i, raw;
+    if (L->free) {                               /* (0.10.2) in your own time: kept in milliseconds, till the tempo's known */
+        const uint32_t ms = (g_samp - L->s0) / (uint32_t)(EN_SR / 1000.0f);
+        if (L->n >= GCAP[l])
+            return;
+        e[L->n].t = (uint16_t)(ms > 65000u ? 65000u : ms);
+        e[L->n].dur = 0;
+        e[L->n].note = (uint8_t)note;
+        e[L->n].vel = (uint8_t)vel;
+        e[L->n].pass = L->pass;
+        e[L->n].hid = 0;
+        L->n++;
+        en_g_n[l] = L->n;
+        return;
+    }
     if (L->state == EN_GS_DUB) {
         t %= (int32_t)L->len;
         if (t < 0)
@@ -2644,7 +2709,14 @@ static void g_note(int l, int note, int vel, int on)
         return;                                  /* (the Drums lane: hits only) */
     g_sound(l, note, vel);
     if (gl[l].state == EN_GS_ARM) {              /* (0.10.1, Zach) armed: the first note starts it, from its nearest beat */
-        gl[l].origin = (g_now() + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ;
+        int k, any = 0;
+        for (k = 0; k < EN_GL; k++)
+            if (k != l && gl[k].base)
+                any = 1;
+        gl[l].free = (uint8_t)!any;              /* (0.10.2) nothing else looping: in your own time, the tempo from it */
+        gl[l].s0 = g_samp;
+        en_g_free = gl[l].free;
+        gl[l].origin = gl[l].free ? g_now() : (g_now() + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ;
         gl[l].state = EN_GS_REC;
         g_pub(l);
     }
@@ -2666,6 +2738,9 @@ static void g_rec(int l, int cmd)
             L->state = EN_GS_ARM;
         } else if (L->state == EN_GS_ARM) {      /* armed, no note yet: not after all */
             L->state = EN_GS_EMPTY;
+            L->free = 0;
+        } else if (L->state == EN_GS_REC && L->free) {   /* (0.10.2) the first loop: the tempo from it */
+            g_free_close(l);
         } else if (L->state == EN_GS_REC) {      /* closed, on the nearest beat */
             int32_t d = g_now() - L->origin;
             g_close(l, (int)((d + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ));
@@ -2688,6 +2763,8 @@ static void g_rec(int l, int cmd)
         }
         break;
     case EN_GCLEAR:
+        L->free = 0;
+        en_g_free = 0;
         L->n = L->base = L->len = 0;
         L->pass = 0;
         L->state = EN_GS_EMPTY;
@@ -2777,6 +2854,13 @@ static void g_run(void)                          /* each chunk: the ticks just b
             en_gev_t *e = &gev[GOFF[l]];
             int32_t loc, b;
             int i;
+            if (L->state == EN_GS_REC && L->free) {   /* (in your own time: REC closes it; a minute at most) */
+                if (g_samp - L->s0 > (uint32_t)(60.0f * EN_SR)) {
+                    g_free_close(l);
+                    return;                      /* (the clock started again) */
+                }
+                continue;
+            }
             if (L->state == EN_GS_REC) {         /* a Length set (or 64 beats): it closes itself */
                 int32_t d = T - L->origin, w = L->want ? L->want * EN_GPPQ : 64 * EN_GPPQ;
                 if (d >= w)
@@ -5821,6 +5905,8 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         render_chunk(out, k, gain);
         drums_wait_step((int32_t)k);
         g_wait_step((int32_t)k);
+        if (en_g_on)
+            g_samp += k;
         if (en_g_on && timed)
         {
             g_fr += (float)k * 24.0f / step_len;

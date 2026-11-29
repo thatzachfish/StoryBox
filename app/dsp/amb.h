@@ -186,6 +186,9 @@ extern volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[
 extern volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
 extern volatile uint32_t en_g_tick;            /* ticks since PLAY (96 a beat) */
 extern volatile float en_g_glow[EN_GL];        /* a lane just played a note */
+extern volatile uint8_t en_g_free, en_g_bpm, en_g_beats;   /* (0.10.2) the first loop in your own time; the tempo, beats it
+                                               * set */
+extern volatile uint16_t en_g_bpmn;             /* counts the tempos it set */
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

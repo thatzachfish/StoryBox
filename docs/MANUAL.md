@@ -423,6 +423,12 @@ the Drums lane plays**; the other three come next.
 | ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
 | GLO twice | The modes (F: back to StoryBox) |
 
+**The first loop sets the tempo (0.10.2).** With nothing else looping, REC arms, and the first loop is played in
+your own time: no click to follow (the circle goes dark). Tap REC on the one, where the loop comes round again. It
+is taken to be 4, 8, 16 or 32 beats (or the Length set), whichever makes a tempo nearest the story's; the tempo is
+set from it (the bar says, say, LOOP 8 BEATS, 92 BPM), your notes go on its grid, and everything after locks to it.
+(Tempo now goes up to 160.)
+
 A small circle at the top right, beside the battery, blinks on each beat (yellow on the bar's first): the metronome
 (0.10.1). REC acts the moment it is pressed (0.10.1); held 0.8 s it clears.
 

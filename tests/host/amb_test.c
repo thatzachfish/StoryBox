@@ -333,13 +333,14 @@ int main(void)
         en_grec(EN_GL_DRUMS, EN_GREC);
         run_n(300u);
         CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_ARM, "Groove: armed, waiting for the first note");
-        for (i = 0; i < 4; i++) {                /* kick, snare, kick, snare: on each beat, a hair late */
-            run_n(200u);
+        for (i = 0; i < 4; i++) {                /* kick, snare, kick, snare: in its own time (the first loop) */
             en_gnote(EN_GL_DRUMS, i & 1, 100, 1);
-            run_n(B - 200u);
+            run_n(i == 1 ? B + 300u : i == 2 ? B - 300u : B);   /* (a little uneven) */
         }
+        en_grec(EN_GL_DRUMS, EN_GREC);           /* REC on the one: 4 beats (Length 4), 120 */
         run_n(B / 2u);
-        CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_PLAY, "Groove: closed itself at 4 beats (state %d)", en_g_state[EN_GL_DRUMS]);
+        CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_PLAY, "Groove: closed by REC (state %d)", en_g_state[EN_GL_DRUMS]);
+        CHECK(en_g_bpm == 120, "Groove: the first loop's tempo, 120 (%d)", en_g_bpm);
         CHECK(en_g_len[EN_GL_DRUMS] == 4 * EN_GPPQ, "Groove: 4 beats long (%d)", en_g_len[EN_GL_DRUMS]);
         CHECK(en_g_n[EN_GL_DRUMS] == 4, "Groove: 4 notes (%d)", en_g_n[EN_GL_DRUMS]);
         {
@@ -387,20 +388,42 @@ int main(void)
         en_grec(EN_GL_DRUMS, EN_GCLEAR);
         run_n(B / 4u);
         CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_EMPTY && en_g_n[EN_GL_DRUMS] == 0, "Groove: cleared");
-        en_gquant(1);                            /* (0.10.1) Light, with a Length set: tight */
-        en_glen(EN_GL_DRUMS, 4);
+        en_glen(EN_GL_DRUMS, 0);                 /* (0.10.2) the first loop, Length Auto: 8 hits at 90, 8 beats found */
         en_grec(EN_GL_DRUMS, EN_GREC);
-        run_n(B / 2u);
+        run_n(B / 3u);
+        for (i = 0; i < 8; i++) {
+            en_gnote(EN_GL_DRUMS, 2, 90, 1);
+            run_n(29400u);                       /* (a beat at 90) */
+        }
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(B / 4u);
+        CHECK(en_g_bpm == 90 && en_g_len[EN_GL_DRUMS] == 8 * EN_GPPQ, "Groove: 8 beats at 90 found (%d, %d)", en_g_bpm, en_g_len[EN_GL_DRUMS] / EN_GPPQ);
+        en_grec(EN_GL_DRUMS, EN_GCLEAR);
+        en_set(P_TEMPO, 120);
+        run_n(B / 4u);
+        en_gquant(1);                            /* (0.10.1) Light, with a Length set: tight (a second lane, so in
+                                                  * time: the drums' loop going) */
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(B / 4u);
         en_gnote(EN_GL_DRUMS, 0, 100, 1);
+        run_n(4u * B);
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(B / 4u);
+        en_glen(EN_GL_BASS, 4);
+        en_grec(EN_GL_BASS, EN_GREC);
+        run_n(B / 2u);
+        en_gnote(EN_GL_BASS, 40, 100, 1);
         run_n(B + B / 5u);                       /* a fifth of a beat late */
-        en_gnote(EN_GL_DRUMS, 1, 100, 1);
+        en_gnote(EN_GL_BASS, 43, 100, 1);
         run_n(B / 4u);
         {
             int ne;
-            const en_gev_t *e = en_gevents(EN_GL_DRUMS, &ne);
+            const en_gev_t *e = en_gevents(EN_GL_BASS, &ne);
             CHECK(ne == 2 && e[0].t % 24 == 0 && e[1].t % 24 == 0, "Groove: a Length set: on the sixteenths (%d)", ne == 2 ? e[1].t : -1);
         }
+        en_grec(EN_GL_BASS, EN_GCLEAR);
         en_grec(EN_GL_DRUMS, EN_GCLEAR);
+        en_set(P_TEMPO, 120);
         run_n(B / 4u);
         en_groove(0);
         run_n(B);
