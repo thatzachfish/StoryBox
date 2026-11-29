@@ -412,10 +412,10 @@ Three new sounds, each a new choice on a knob you have:
 - **Horns** (Pad page, Sound): a small horn section (two trumpets and a sax on the chord, a trombone on its root)
   playing two-bar riffs instead of a held pad: pushes on the swung off-beats, short ghosts, notes held across the beat,
   some falling away at the end. A new riff every two bars, busier with Energy; Swell sets how long the notes ring.
+  The pad goes on under them, softer, in the colour it had; the horns ease in (a sparse riff first).
 
 The stories (your saved changes to these three are set back to their new recipes):
-- **Rooftop**: Dusk a Rhodes over Boom bap and Thump; Cypher and Late Night the horns; Rain the Rhodes, the dusty
-  Backbeat and the Sub, a breather.
+- **Rooftop**: Boom bap and Thump all through; Dusk and Rain the Rhodes, Cypher and Late Night the horns over it.
 - **Intermission**: Lights Up and Lobby a Rhodes on the Backbeat (Lobby with Thump); Snack Bar and Last Call the horns
   on Boom bap (Last Call's held longer).
 - **Palm Wine**: Gathering and Dance a highlife band's horns in the organ's place.

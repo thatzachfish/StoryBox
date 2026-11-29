@@ -166,11 +166,12 @@ static const struct {
         5, {"F5 A5 C6", "F3 C4 F4 A4 C5", "F4"}, {"Fanfare", "Bow", "Bell"}},   /* (0.8.6: and a bell) */
     /* (0.8.14) Rooftop: lo-fi hip hop in F minor (Dorian), 80 bpm, lazy and swung; vibes and a kalimba. (0.9, rebuilt
      * round Argo 3's sounds) Dusk: a Rhodes over the Boom bap kit and the Thump bass; Cypher (busier) and Late Night:
-     * the horns' riffs; Rain (softer, more room): the Rhodes, the dusty Backbeat and the Sub, a breather */
+     * the horns' riffs over the Rhodes; Rain (softer, more room): the Rhodes alone again, a breather. The kit and the bass
+     * the same all through (Zach: the changes felt "not integrated"): only the horns come and go */
     {"Rooftop", {"Dusk", "Cypher", "Rain", "Late Night"}, {
         {55, 40, 55, 58, 30, 35, 30, 50, 40, 2, 50, 65, 35, 45, 45, 40, 0, 1, 80, 5, 1, 0, 0, 0, 15, 35, 60, 55, 15, 0, 0, 50, 1, 40, 45, 15, 0, 85, 6},
         {55, 50, 60, 66, 45, 45, 25, 68, 40, 2, 45, 60, 40, 45, 55, 50, 0, 1, 84, 5, 1, 0, 4, 0, 10, 40, 60, 60, 15, 0, 0, 55, 1, 40, 45, 15, 0, 85, 6},
-        {60, 45, 55, 50, 35, 40, 35, 45, 50, 3, 60, 75, 30, 55, 40, 40, 0, 1, 78, 5, 1, 0, 0, 0, 15, 30, 55, 45, 15, 10, 0, 45, 1, 40, 45, 15, 0, 80, 1},
+        {60, 45, 55, 50, 35, 40, 35, 45, 50, 3, 60, 75, 30, 55, 40, 40, 0, 1, 78, 5, 1, 0, 0, 0, 15, 30, 55, 45, 15, 10, 0, 45, 1, 40, 45, 15, 0, 80, 6},
         {55, 55, 58, 60, 40, 45, 30, 58, 45, 2, 55, 70, 38, 50, 50, 45, 0, 1, 82, 5, 1, 0, 4, 0, 15, 35, 60, 55, 15, 5, 0, 50, 1, 40, 45, 15, 0, 85, 6}},
         {"Fm7:2 Bbm7:2", "Fm7:2 Bbm7:2 Ebmaj7:2 Dbmaj7:2", "Dbmaj7:2 C7:2 Fm7:4", "Bbm7:2 Eb7:2 Abmaj7:2 Dbmaj7:1 C7:1"},
         5, {"F5 Ab5 C6 Eb6", "C4 Eb4 F4 Ab4 C5"}, {"Keys", "Climb"}},
@@ -362,7 +363,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
             {1, 1, 1, 1}, {3, 3, 3, 3}, {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1, 1, 1},
             {1, 5, 5, 1},                        /* (0.9) Intermission: the upright, Thump in Lobby and Snack Bar */
             {1, 1, 1, 1},
-            {5, 5, 3, 5},                        /* (0.9) Rooftop: Thump, the Sub for Rain */
+            {5, 5, 5, 5},                        /* (0.9) Rooftop: Thump throughout */
         };
         par[P_BSOUND] = SBASS[i / EN_NACT][i % EN_NACT];
     }
@@ -827,6 +828,9 @@ static void svf_coefs(float *c, float f, float k)
 }
 
 static void midi(uint32_t st, uint32_t d1, uint32_t d2);
+static uint8_t pad_bed = 0;                     /* (0.9) under the horns, the pad goes on breathing, softer, in the colour it
+                                                  * had before them (Rhodes at first) */
+static int pad_tone(void) { return par[P_PADTONE] == 4 ? pad_bed : par[P_PADTONE]; }
 static void pad_breathe(pad_t *v, int i)        /* a new breath: its length, its strength, its note */
 {
     float secs = (4.0f + 0.12f * swell) * BREATH[i] * (0.85f + 0.3f * frand());
@@ -835,7 +839,7 @@ static void pad_breathe(pad_t *v, int i)        /* a new breath: its length, its
     if (en_playing && v->midi_note)
         midi(0x80, v->midi_note, 0);
     v->note = v->target;
-    v->voices = (uint8_t)par[P_PADTONE];
+    v->voices = (uint8_t)pad_tone();
     v->midi_note = (uint8_t)v->target;
     if (en_playing)
         midi(0x90, v->midi_note, (uint32_t)(50.0f + 40.0f * v->peak));
@@ -850,7 +854,7 @@ static void pad_handoff(void)
     int i;
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
-        if (v->amp > 0.002f && ((float)v->midi_note != v->target || v->voices != par[P_PADTONE]))
+        if (v->amp > 0.002f && ((float)v->midi_note != v->target || v->voices != pad_tone()))
             v->hand = 1;
         else if (!v->hand)
             v->note = v->target;
@@ -2670,6 +2674,9 @@ static struct {
     uint8_t on, midi_note;
 } horn[NHORN];
 static int8_t horn_fig = -1;                     /* the riff these two bars (-1: resting) */
+static uint8_t horn_riffs;                       /* riffs since the horns came in: they ease in, the first sparse */
+static uint32_t horn_last;                       /* the sixteenth horn_step last ran (a gap: they have just come in) */
+static float pad_bed_g = 1.0f;
 static uint32_t horn_seed = 0x2545F491u;
 static float horn_level;
 static float hnoise(void)
@@ -2723,9 +2730,18 @@ static const hnote_t HRIFF[8][8] = {
 static void horn_step(void)                     /* each sixteenth, while Horns is the pad's sound */
 {
     int p, k;
+    if (sixteenth != horn_last + 1u) {           /* just come in: wait for the next two bars, then ease in */
+        horn_riffs = 0;
+        horn_fig = -1;
+    }
+    horn_last = sixteenth;
     if (bar_pos == 0 && (en_barno & 1u) == 0u) {  /* a new riff each two bars; quiet ones rest a phrase now and then */
         const float e = (energy + 1.0f) * 0.5f;
-        horn_fig = hrand() < 0.18f * (1.0f - e) ? -1 : (int8_t)(int)(hrand() * (float)(4 + (int)(e * 4.0f)));
+        const int range = horn_riffs < 1 ? 0 : horn_riffs < 2 ? 4 : 4 + (int)(e * 4.0f);   /* (first the sparse one, then
+                                                  * the easier four, then all with Energy) */
+        horn_fig = range == 0 ? 1 : hrand() < 0.18f * (1.0f - e) ? -1 : (int8_t)(int)(hrand() * (float)range);
+        if (horn_riffs < 255)
+            horn_riffs++;
     }
     if (horn_fig < 0 || !en_playing || bd || par[P_PAD] <= 0 || en_bar_len != 16)
         return;
@@ -2813,15 +2829,15 @@ static void render_pad(uint32_t n)
     uint32_t j0;
     for (j0 = 0; j0 < n; j0++)
         padl[j0] = padr[j0] = 0.0f;
-    render_horns(n);                             /* (0.9) Horns: stabs (ringing out a moment when the sound changes) */
-    if (par[P_PADTONE] == 4) {
-        en_pad_level = horn_level;
-        for (i = 0; i < EN_NPAD; i++)
-            pad[i].amp = 0.0f, en_pad_amp[i] = 0.0f;
-        pad_bus(n);
-        return;
+    render_horns(n);                             /* (0.9) Horns: the riffs (ringing out a moment when the sound changes) */
+    if (par[P_PADTONE] != 4)
+        pad_bed = (uint8_t)par[P_PADTONE];
+    {   /* (0.9) with the horns, the pad a bed under them: gliding down to a little over half over a few seconds, and back */
+        static float bed = 1.0f;
+        bed += ((par[P_PADTONE] == 4 ? 0.55f : 1.0f) - bed) * fm_minf((float)n / (3.0f * EN_SR), 1.0f);
+        pad_bed_g = bed;
     }
-    const float g = pad_vol * 0.5f * mg[0];
+    const float g = pad_vol * 0.5f * mg[0] * pad_bed_g;
     pad_gain += (pad_gate - pad_gain) * fm_minf((float)n / ((pad_gate > 0.0f ? 2.0f : 5.0f) * EN_SR), 1.0f);
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
@@ -2913,7 +2929,7 @@ static void render_pad(uint32_t n)
         en_pad_amp[i] = amp;
         lvl = fm_maxf(lvl, amp);
     }
-    en_pad_level = lvl;
+    en_pad_level = fm_maxf(lvl, horn_level);
     pad_bus(n);
 }
 
