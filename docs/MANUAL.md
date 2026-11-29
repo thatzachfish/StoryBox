@@ -137,8 +137,9 @@ The four knobs, page by page:
 | Bass | Level | Fifth | Sound | Glide |
 | Drums | Level | Density | Kit | Swing |
 | Lead | Level | Glide | Sound | Octave |
+| Controller (0.9) | CC 20 | CC 21 | CC 22 | CC 23 |
 | Setup | Root | Tempo | Sleep | Fade |
-| System | Tune | Lights | MIDI out | (free) |
+| System | Tune | Lights | MIDI out | Controller (0.9) |
 | One-shots | Level | Space | Echo | Tone |
 | Harmony (ENV) | Interval | Mix | Shimmer | Width |
 | Tape Stop (LFO) | Stop | Start | Scratch | Mix |
@@ -375,6 +376,19 @@ MIDI comes in over USB and the TRS jack, and goes out over USB.
 - MIDI out is on by default. The pad plays on channel 1, the bells on 2, the bass on 3 and the
   pulse on 10. When AMB-1 runs on its own tempo, it also sends clock, start and stop. Turning MIDI
   out off sends all notes off.
+
+### Controller (0.9): play Loopy Pro (or anything) from the FM-1
+
+- On the System page, turn knob 4 (Controller) from Off to a MIDI channel (Ch 1 .. Ch 16). It is
+  kept. Pick a channel the parts don't use (1, 2, 3 and 10 are theirs), such as 5.
+- While the keys play (LEAD: REC twice, or EDIT), they send MIDI notes on that channel over USB
+  instead of the lead's own sound. The lead's Octave moves them.
+- The Controller page comes just after Lead. Turning to it with the Controller on makes the keys
+  play. Its four knobs send CC 20, 21, 22 and 23 on the same channel, 0 .. 127: in Loopy Pro, use
+  MIDI learn on any control and turn the knob. OCT- / OCT+ on this page move the keys an octave.
+- The story's own MIDI out (the parts on 1, 2, 3, 10, and the clock) is the System page's
+  MIDI out knob, separate: turn it off if you only want the keys and knobs going to Loopy. The
+  clock keeps Loopy in time either way while it is on.
 
 ### Screen reader
 

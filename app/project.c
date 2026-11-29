@@ -247,6 +247,8 @@ static int project_valid(void)                  /* an older format: the recipes 
             proj.answer = 100;
         if (proj.sky > 4)
             proj.sky = 0;
+        if (proj.ctrl > 16)
+            proj.ctrl = 0;
     }
     if (proj.magic != PROJ_MAGIC || !pool_ok(proj.pool) || !pars_ok(proj.par))
         return 0;

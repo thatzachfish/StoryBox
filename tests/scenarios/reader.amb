@@ -10,7 +10,7 @@ where
 said Scale D, E, F, G, A, B, C
 # a page settles before it is said
 tap GLO
-turn SELECT -5
+turn SELECT -6
 wait 300
 said Pad page: Level 50, Swell 45, Sound Rhodes, Bright 45
 tap GLO

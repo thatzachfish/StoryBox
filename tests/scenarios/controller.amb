@@ -1,0 +1,45 @@
+# (0.9) the Controller: System's knob 4 a MIDI channel; then the keys (LEAD) send notes on it, not the lead's sound;
+# the Controller page's knobs send CC 20..23; OCT- / OCT+ there move the keys an octave
+wait 300
+listen
+tap GLO
+turn SELECT 1
+expect view 11
+spin K4 5
+wait 300
+out
+turn SELECT -2
+expect view 15
+said LEAD THE KEYS PLAY MIDI
+out
+tapkey 0
+expect_out USB 94 35 64
+expect_out USB 84 35 00
+tap OCT+
+tapkey 0
+expect_out USB 94 41 64
+spin K1 3
+expect_out USB B4 14 03
+spin K4 10
+expect_out USB B4 17 0A
+key 4 down
+key 7 down
+wait 400
+shot controller.png
+key 4 up
+key 7 up
+out
+tap REC
+tap REC
+said ACTS ON THE KEYS
+tapkey 0
+expect_no_out USB 94 41 64
+# off: the keys play the lead's own sound again
+turn SELECT 1
+turn SELECT 1
+spin K4 -16
+tap REC
+tap REC
+out
+tapkey 0
+expect_no_out USB 94 35 64
