@@ -405,13 +405,13 @@ PRESETS' and ALGORITHM's values, the keys held, and the last message sent.
 ### Groove mode (0.10): live loops
 
 GLO twice opens the modes; **G** is Groove. It takes the story's key, tempo and sounds, and starts from silence
-(the story rests). Four lanes, each its own loop and length, all on one clock: Chords, Keys, Bass, Drums. All four
+(the story rests: no drifting to other acts, its tempo and sounds stay where you set them, and its own mutes are set aside; 0.10.4). Four lanes, each its own loop and length, all on one clock: Chords, Keys, Bass, Drums. All four
 play (0.10.3).
 
 | Control | In Groove |
 | --- | --- |
 | PRESETS | Picks the lane; the keys play it |
-| The keys (Chords, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Chords: each key is the story's chord on that note of the scale, held as long as you hold it, in the Pad sound (Horns: a held horn section). Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
+| The keys (Chords, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Chords: each key is always the same chord (0.10.4): on a note of the scale, the scale's chord on it (a 7th if the story's chords have them); off the scale, a major chord; built up from the key you press, held as long as you hold it, in the Pad sound (Horns: a held horn section). Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
 | OCT- / OCT+ | The picked lane an octave down or up (0.10.3; at first Keys up one, Bass down one) |
 | The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |

@@ -478,6 +478,25 @@ int main(void)
             }
             CHECK(!bad && pk > 1000.0f, "Groove: chords and keys heard (%f)", (double)pk);
         }
+        {                                        /* (0.10.4) the same key, the same chord, voiced from that key */
+            uint8_t c1[4];
+            int ok = 1;
+            en_set(P_TENSION, 90);
+            en_gnote(EN_GL_CHORDS, 62, 100, 1);
+            run_n(B / 4u);
+            memcpy(c1, (const void *)en_chord, 4);
+            en_gnote(EN_GL_CHORDS, 62, 0, 0);
+            en_gnote(EN_GL_CHORDS, 67, 100, 1);
+            run_n(B / 4u);
+            en_gnote(EN_GL_CHORDS, 67, 0, 0);
+            en_gnote(EN_GL_CHORDS, 62, 100, 1);
+            run_n(B / 4u);
+            for (i = 0; i < 4; i++)
+                ok &= en_chord[i] == c1[i];
+            en_gnote(EN_GL_CHORDS, 62, 0, 0);
+            en_set(P_TENSION, 0);
+            CHECK(ok && c1[0] == 62 && c1[1] > 62 && c1[2] > c1[1], "Groove: D, the same chord again, from D up (%d %d %d %d)", c1[0], c1[1], c1[2], c1[3]);
+        }
         en_grec(EN_GL_CHORDS, EN_GCLEAR);
         en_grec(EN_GL_KEYS, EN_GCLEAR);
         en_grec(EN_GL_DRUMS, EN_GCLEAR);

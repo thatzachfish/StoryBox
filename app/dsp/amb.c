@@ -2232,7 +2232,7 @@ static void heads_step(uint32_t n)
     fb_lean = 0.25f * motion * (1.0f + mod[8].v);
     if (head_left <= n) {
         head_left = (uint32_t)((20.0f + 40.0f * frand()) * EN_SR);
-        if (en_playing && !en_frozen && frand() < motion)
+        if (en_playing && !en_frozen && !en_g_on && frand() < motion)
             head2_t = HEAD2[(int)(frand() * 4.999f)];
     } else {
         head_left -= n;
@@ -2555,20 +2555,38 @@ static void horn_cut(void);
  * take it now and hold it while a chord is held (no breathing), the horns stab it and are cut when it's let go */
 static int g_chords_held;
 static void g_chord_on(int note, float vel)
-{
+{   /* (0.10.4) the same key, the same chord, every time: in the scale, the scale's chord on that note (its 7th when
+     * the story's chords have them); off it, a major triad. Root position from the key itself, no voice leading, no
+     * Tension, so what is played is what is heard */
     const int rel = ((note - par[P_ROOT]) % 12 + 12) % 12;
-    int d = 0, i;
-    for (i = 0; i < nsteps; i++)
-        if (steps[i] <= rel)
+    int st[12], m = en_scale(pool, st), d = -1, i, pcs[4], nt, v[4];
+    for (i = 0; i < m; i++)
+        if (st[i] == rel)
             d = i;
-    chord_x = 0;
-    deg = d;
-    pad_retarget();
+    if (d >= 0) {
+        nt = en_chord_tones(pool, par[P_ROOT], d, pcs);
+    } else {
+        nt = 3;
+        pcs[0] = note % 12, pcs[1] = (note + 4) % 12, pcs[2] = (note + 7) % 12;
+    }
+    v[0] = note;
+    for (i = 1; i < 4; i++) {                     /* each tone the next above the last: root, 3rd, 5th, 7th or root */
+        const int pc = i < nt ? pcs[i] : pcs[0];
+        v[i] = v[i - 1] + ((pc - v[i - 1]) % 12 + 12) % 12;
+        if (v[i] == v[i - 1])
+            v[i] += 12;
+    }
     for (i = 0; i < EN_NPAD; i++) {              /* the voices on it now, not at their next breath */
-        pad[i].note = pad[i].target;
+        pad[i].target = pad[i].note = (float)v[i];
+        en_chord[i] = (uint8_t)v[i];
         pad[i].hand = 0;
         pad[i].hf = 1.0f;
     }
+    for (i = 0; i < nt; i++)
+        chord_pcs[i] = pcs[i];
+    chord_nt = nt;
+    en_chord_root = (uint8_t)pcs[0];
+    en_chord_n = (uint8_t)nt;
     g_chords_held++;
     pad_gate = 0.6f + 0.4f * vel;
     if (par[P_PADTONE] == 4)
@@ -5954,11 +5972,18 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
                 t = 0.0f;
             if (ds && l != 3)                    /* (0.8.13) the drum solo: only the drums */
                 t = 0.0f;
+            if (en_g_on)                         /* (0.10.4) Groove: its lanes have their own mutes; the story's are
+                                                  * set aside (its bass resting in an act silenced the Bass lane) */
+                t = 1.0f;
 
             mg[l] += (t - mg[l]) * k;
         }
     }
-    mods_step(n);
+    if (en_g_on) {                               /* (0.10.4) Groove: the story's slow wanderings rest, settling home */
+        for (i = 0; i < NMOD; i++)
+            mod[i].v *= 1.0f - fm_minf((float)n / (2.0f * EN_SR), 1.0f);
+    } else
+        mods_step(n);
     heads_step(n);
     if (arc_left <= n) {
         float r = frand() * 2.0f - 1.0f;
@@ -5967,7 +5992,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
     } else {
         arc_left -= n;
     }
-    if (en_playing)
+    if (en_playing && !en_g_on)
         arc += (fm_clampf(arc_tgt, -1.0f, 1.0f) - arc) * (float)n * (1.0f / (35.0f * EN_SR));
     arcm = fm_clampf(arc * motion + 0.45f * energy, -1.0f, 1.0f);   /* Energy leans the arc toward sparse or full */
     en_arc = arcm;

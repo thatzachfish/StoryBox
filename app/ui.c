@@ -456,6 +456,13 @@ static void imp_sound_tick(void)
 static void tr_tick(void)
 {
     timer_tick();
+    if (ui.groove) {                             /* (0.10.4) Groove: the story's Wander and Improv rest (no drifting to
+                                                  * another act, no tempo or sounds moving on their own) */
+        tr.on = 0;
+        tr.last_phrase = en_barno / PHRASE_BARS;
+        tr.last_ms = plat_ms();
+        return;
+    }
     imp_sound_tick();
     chord_hist_tick();
     uint32_t now = plat_ms(), phrase = en_barno / PHRASE_BARS;
