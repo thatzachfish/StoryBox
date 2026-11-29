@@ -1,7 +1,8 @@
 # the sleep timer (Setup, KNOB 3): a quarter hour, the last three minutes fading, then it rests
 wait 500
 expect playing 1
-tap GLO
+tap HOME
+turn SELECT -4
 spin K3 1
 wait 100
 shot timer.png

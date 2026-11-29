@@ -15,7 +15,8 @@ expect par31 51
 turn ALGO -1
 expect par31 50
 # the root up a tone (Setup page, KNOB 1)
-tap GLO
+tap HOME
+turn SELECT -4
 spin K1 2
 expect par19 4
 tap HOME

@@ -19,10 +19,10 @@
 enum { V_STORY, V_GARDEN, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT,
        V_SHOTS, V_VIZ, V_CTRL, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.8.25: the Visualizer, the last page;
                                                   * 0.9: the Controller, after Lead) */
-#define NPAGES V_REV
+#define NPAGES (V_REV - 1)                     /* (0.9: V_CTRL, the Controller, is a mode of its own: no page) */
 /* (0.8.1) SELECT's order: One-shots just after Perform */
 static const uint8_t PAGE_ORDER[NPAGES] = {V_STORY, V_GARDEN, V_SHOTS, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS,
-                                            V_PULSE, V_LEAD, V_CTRL, V_SETUP, V_SYSTEM, V_BT, V_VIZ};
+                                            V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT, V_VIZ};
 static int page_pos(int v)
 {
     int k;
@@ -34,15 +34,16 @@ static int page_pos(int v)
 #define NOBTN 0xFF
 static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Effects", "Effects 2", "Pad", "Melody", "Bass",
                                               "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Harmony", "Tape Stop", "Throw/Cloud", "Glitch/Shuffle"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, B_GLO, NOBTN,
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
                                          NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the punch-ins: ENV Harmony (0.7, Reverse's place), LFO Tape Stop (0.8.16), ARP Throw / Cloud, SEQ Glitch / Shuffle (0.8.14) (held; a double tap latches one on) */
 static const uint8_t FX_BTN[EN_NFX] = {B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER, K_ANSWER, K_BTDEV, K_BTOUT, K_BTON, K_BTRANGE, K_SPK,
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
-       K_CTRL, K_CC1, K_CC2, K_CC3, K_CC4 };  /* (0.9) the Controller: its channel; its four knobs (CC 20..23) */
-#define CC_FIRST 20                            /* the Controller's knobs: CC 20..23, free in General MIDI */
+       K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6 };  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
+#define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
+#define CC_BTN 102                             /* its buttons: CC 102 + the button (FX 102 .. REC 113), 127 held, 0 let go */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_TEMPO, P_GROOVE, P_TENSION, K_WANDER},    /* (0.8: Tempo in Act's place: PRESETS is the act) */
     {P_EVOLVE, P_FREEDOM, P_DRIFT, P_MOTION},
@@ -55,7 +56,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PULSE, P_HITS, P_KIT, P_SWING},
     {P_LLEVEL, P_LGLIDE, P_LSOUND, P_LOCT},     /* (0.8: Octave; Answer on OCT- / OCT+) */
     {P_ROOT, P_TEMPO, K_TIMER, K_FADE},
-    {P_TUNE, K_LEDS, P_MIDI, K_CTRL},            /* (0.8: the CPU in words on the page; 0.9: the Controller) */
+    {P_TUNE, K_LEDS, P_MIDI, K_NONE},            /* (0.8: the CPU in words on the page) */
     {K_SPK, K_BTDEV, K_BTOUT, K_BTON},    /* (0.8.21: knob 1 the FM-1's speaker, on or off: USB only) */
     {P_OSLEVEL, P_OSSPACE, P_OSECHO, P_OSTONE},   /* (0.8) the one-shots, all together, the story's */
     {K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW},        /* (0.8.25) the Visualizer: Gravity, Tide, Sky, Glow */
@@ -77,7 +78,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Density", "Kit", "Swing"},
     {"Level", "Glide", "Sound", "Octave"},
     {"Root", "Tempo", "Sleep", "Fade"},
-    {"Tune", "Lights", "MIDI out", "Controller"},
+    {"Tune", "Lights", "MIDI out", ""},
     {"FM-1 out", "Pick", "Play on", "Bluetooth"},
     {"Level", "Space", "Echo", "Tone"},
     {"Gravity", "Tide", "Sky", "Glow"},
@@ -125,7 +126,11 @@ static const uint16_t *ui_th = THEMES[0];
 #define KEY_HOLD 450u                          /* ACTS: a key held this long fades slowly instead */
 static struct {
     uint8_t acts;                      /* ACTS (SEL): the keys pick acts and stories, not notes */
-    uint8_t cc[4];                     /* (0.9) the Controller's knobs, as last sent (not kept) */
+    uint8_t cc[6];                     /* (0.9) the Controller's knobs, as last sent (not kept) */
+    uint8_t ctl, ctl_back, ctl_was, ctl_last[3];   /* (0.9) the Controller mode on; the page before it; the story
+                                                  * playing before it; the last message sent */
+    int8_t ctl_oct;                    /* its keys' octave */
+    uint32_t glo_t;                    /* GLO's last tap (twice: the Controller mode in or out) */
     uint8_t kout[NKEYS];               /* (0.9) each key's note sent out (+1; 0 none), for its note off */
     uint8_t lead;                      /* LEAD (EDIT): the keys play the lead */
     uint8_t edit_done;                 /* EDIT held: the next chord went this hold */
@@ -616,7 +621,7 @@ static void bt_power(void) {}
 /* (0.8.21) the FM-1's own speaker (and headphones) off: the sound only over USB (and Bluetooth), at MASTER's level
  * (app_render takes it from MASTER itself; the render's gain after the USB recording, APP_GAIN, 0). Not saved: at
  * power-on it is always on, so the FM-1 is never silent without saying why */
-volatile uint8_t app_spk_off, app_bt_quiet;
+volatile uint8_t app_spk_off, app_bt_quiet, app_ctl;   /* (0.9) app_ctl: the Controller mode, silent */
 static void bt_knob(int k, int v)
 {
     if (k == K_SPK) {
@@ -772,35 +777,163 @@ static void bt_tick(int page)                   /* every frame: what happened, s
 /* (0.9) the Controller: with a channel set, the keys (while they play, LEAD) send MIDI notes instead of the lead's
  * sound, OCT- / OCT+ on its page move them an octave, and its page's four knobs send CC 20..23: for Loopy Pro, or
  * anything listening over USB */
+static uint32_t ctl_ch(void) { return proj.ctrl >= 1 && proj.ctrl <= 16 ? proj.ctrl - 1u : 0u; }
 static void ctrl_out(uint32_t st, uint32_t d1, uint32_t d2)   /* over USB and Bluetooth MIDI, whichever listens */
 {
     plat_midi_send(st >> 4 | st << 8 | d1 << 16 | d2 << 24, TO_USB | TO_BLE_HOST);
+    ui.ctl_last[0] = (uint8_t)st;
+    ui.ctl_last[1] = (uint8_t)d1;
+    ui.ctl_last[2] = (uint8_t)d2;
 }
 static void ctrl_notes_off(void)                /* every key's note sent out: let go */
 {
     int i;
     for (i = 0; i < NKEYS; i++)
         if (ui.kout[i]) {
-            ctrl_out(0x80u | (uint32_t)(proj.ctrl ? proj.ctrl - 1 : 0), ui.kout[i] - 1u, 0);
+            ctrl_out(0x80u | ctl_ch(), ui.kout[i] - 1u, 0);
             ui.kout[i] = 0;
         }
 }
 static void ctrl_key(int i, int down)            /* a key: its note out (the Lead's Octave applies) */
 {
     if (down) {
-        int n = 53 + i + 12 * proj.par[P_LOCT];
+        int n = 53 + i + 12 * ui.ctl_oct;
         while (n > 127)
             n -= 12;
         while (n < 0)
             n += 12;
         if (ui.kout[i])
-            ctrl_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
-        ctrl_out(0x90u | (uint32_t)(proj.ctrl - 1), (uint32_t)n, 100);
+            ctrl_out(0x80u | ctl_ch(), ui.kout[i] - 1u, 0);
+        ctrl_out(0x90u | ctl_ch(), (uint32_t)n, 100);
         ui.kout[i] = (uint8_t)(n + 1);
     } else if (ui.kout[i]) {
-        ctrl_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
+        ctrl_out(0x80u | ctl_ch(), ui.kout[i] - 1u, 0);
         ui.kout[i] = 0;
     }
+}
+
+static void knob_set(int k, int v);
+static void set_view(int v);
+static void ctl_set(int on)                     /* (0.9) the Controller mode: StoryBox rests, silent, and everything sends
+                                                  * MIDI; out: back where it was */
+{
+    int i;
+    if (on == ui.ctl)
+        return;
+    if (on) {
+        if (ui.lead)
+            for (i = 0; i < NKEYS; i++)
+                if (ui.keys >> i & 1u)
+                    en_lead_off(53 + i);
+        ui.fx_held = ui.fx_latch = 0;
+        ui.fx_back = 0;
+        en_fx(0);
+        ui.ctl_was = en_playing;
+        if (en_playing)
+            en_play(0);
+        ui.ctl_back = ui.view;
+        ui.ctl = 1;
+        app_ctl = 1;
+        ui.key_held = ui.keys;                   /* (what is down now does nothing until let go) */
+        ui.btn_used |= ui.btn;
+        set_view(V_CTRL);
+        say("CONTROLLER", "EVERYTHING SENDS MIDI");
+    } else {
+        ctrl_notes_off();
+        ui.ctl = 0;
+        app_ctl = 0;
+        ui.btn_used |= ui.btn;
+        ui.key_held |= ui.keys;
+        set_view(ui.ctl_back < NPAGES ? ui.ctl_back : V_STORY);
+        if (ui.ctl_was)
+            en_play(1);
+        say("STORYBOX", "BACK");
+    }
+}
+static void turn(int role, int k, int32_t e);
+static int32_t enc_in(int n);
+static void ctl_input(uint32_t btn, uint32_t keys)   /* (0.9) the Controller mode's panel */
+{
+    uint32_t ch = btn ^ ui.btn, kc = keys ^ ui.keys, now = plat_ms(), i;
+    int32_t e;
+    ui.btn = btn;
+    ui.keys = keys;
+    for (i = 0; i < NB; i++) {
+        const uint32_t m = 1u << i;
+        if (!(ch & m))
+            continue;
+        if (i == B_GLO) {                        /* twice: out */
+            if (btn & m) {
+                if (now - ui.glo_t < 450u) {
+                    ui.glo_t = 0;
+                    ctl_set(0);
+                    return;
+                }
+                ui.glo_t = now;
+            }
+            continue;
+        }
+        if (i == B_OCTDN || i == B_OCTUP) {      /* the keys an octave down / up */
+            if (btn & m) {
+                char t[4];
+                int o = ui.ctl_oct + (i == B_OCTUP ? 1 : -1);
+                if (o >= -4 && o <= 3) {
+                    ctrl_notes_off();
+                    ui.ctl_oct = (int8_t)o;
+                }
+                t[0] = ui.ctl_oct < 0 ? '-' : '+';
+                t[1] = (char)('0' + (ui.ctl_oct < 0 ? -ui.ctl_oct : ui.ctl_oct));
+                t[2] = 0;
+                say("OCTAVE", t);
+            }
+            continue;
+        }
+        if (ui.btn_used & m) {                   /* held from before: nothing */
+            if (!(btn & m))
+                ui.btn_used &= ~m;
+            continue;
+        }
+        ctrl_out(0xB0u | ctl_ch(), CC_BTN + i, btn & m ? 127u : 0u);   /* any other button: its CC, held 127, let go 0 */
+    }
+    for (i = 0; i < NKEYS; i++) {
+        if (!(kc >> i & 1u))
+            continue;
+        if (ui.key_held >> i & 1u) {             /* held from before: nothing until let go */
+            if (!(keys >> i & 1u))
+                ui.key_held &= ~(1u << i);
+            continue;
+        }
+        ctrl_key((int)i, (int)(keys >> i & 1u));
+    }
+    {
+        uint32_t pkt;
+        while (plat_midi_in(&pkt, 0))            /* (MIDI in: let go of; StoryBox rests) */
+            ;
+    }
+    if ((e = enc_in(EN_SELECT)) != 0) {          /* SELECT: the channel */
+        int c = (int)ctl_ch() + 1 + (e > 0 ? 1 : -1);
+        char t[4];
+        c = c < 1 ? 1 : c > 16 ? 16 : c;
+        if (c != (int)ctl_ch() + 1) {
+            ctrl_notes_off();
+            proj.ctrl = (uint8_t)c;
+            mark_dirty();
+        }
+        itoa_u((uint32_t)c, t);
+        say("CHANNEL", t);
+    }
+    for (i = 0; i < 4; i++)
+        if ((e = enc_in(EN_K1 + (int)i)) != 0) {
+            turn(EN_K1 + (int)i, K_CC1 + (int)i, e);
+            ui.touched = (int8_t)i;
+            ui.touch_until = now + 1200u;
+        }
+    if ((e = enc_in(EN_PRESET)) != 0)
+        turn(EN_PRESET, K_CC5, e);
+    if ((e = enc_in(EN_ALGO)) != 0)
+        turn(EN_ALGO, K_CC6, e);
+    if (btn || keys || ch || kc)
+        ui.act_t = now;
 }
 
 static int knob_get(int k)
@@ -833,9 +966,7 @@ static int knob_get(int k)
         return bt_range();
     if (k == K_SPK)
         return !app_spk_off;
-    if (k == K_CTRL)
-        return proj.ctrl;
-    if (k >= K_CC1 && k <= K_CC4)
+    if (k >= K_CC1 && k <= K_CC6)
         return ui.cc[k - K_CC1];
     if (k == K_VGRAV || k == K_VLEVEL || k == K_VSKY || k == K_VGLOW)
         return k == K_VGRAV ? viz.grav : k == K_VLEVEL ? viz.level : k == K_VSKY ? proj.sky : viz.glow;
@@ -851,7 +982,7 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = k == K_LEDS ? 2 : k == K_FADE ? NFADE - 1 : k == K_CPU || k == K_WANDER ? 100 : k == K_PLAYMODE ? 1 :
               k == K_ACT ? EN_NACT - 1 : k == K_TIMER ? 4 : k == K_ANSWER ? 100 : k == K_BTDEV ? (bt.n ? bt.n - 1 : 0) :
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
-              k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k == K_CTRL ? 16 : k >= K_CC1 && k <= K_CC4 ? 127 : 0;
+              k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : 0;
     }
 }
 static const char *knob_name(int k)
@@ -860,7 +991,7 @@ static const char *knob_name(int k)
         return en_param_info(k)->name;
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
-           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k == K_CTRL ? "Controller" : k >= K_CC1 && k <= K_CC4 ? "CC" : "";
+           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -885,18 +1016,7 @@ static void knob_text(int k, char *b)
             j++;
         }
         b[j] = 0;
-    } else if (k == K_CTRL) {                    /* (0.9) Off, or "Ch 5" */
-        if (!v) {
-            const char *n = "Off";
-            while ((*b++ = *n++))
-                ;
-        } else {
-            *b++ = 'C';
-            *b++ = 'h';
-            *b++ = ' ';
-            itoa_u((uint32_t)v, b);
-        }
-    } else if (k >= K_CC1 && k <= K_CC4) {
+    } else if (k >= K_CC1 && k <= K_CC6) {
         itoa_u((uint32_t)v, b);
     } else if (k == K_VGRAV || k == K_VSKY || k == K_VLEVEL || k == K_VGLOW) {   /* (0.8.25) the Visualizer's: degrees;
                                                   * the sky by name; Tide and Glow as numbers */
@@ -1014,24 +1134,13 @@ static void knob_set(int k, int v)
         bt_knob(k, v);
         return;
     }
-    if (k >= K_CC1 && k <= K_CC4) {              /* (0.9) a Controller knob: its CC, on the Controller's channel */
+    if (k >= K_CC1 && k <= K_CC6) {              /* (0.9) a Controller knob: its CC, on the Controller's channel */
         v = v < 0 ? 0 : v > 127 ? 127 : v;
         if (v != ui.cc[k - K_CC1]) {
             ui.cc[k - K_CC1] = (uint8_t)v;
-            if (proj.ctrl)
-                ctrl_out(0xB0u | (uint32_t)(proj.ctrl - 1), (uint32_t)(CC_FIRST + k - K_CC1), (uint32_t)v);
+            if (ui.ctl)
+                ctrl_out(0xB0u | ctl_ch(), (uint32_t)(CC_FIRST + k - K_CC1), (uint32_t)v);
         }
-        return;
-    }
-    if (k == K_CTRL) {                           /* (0.9) the Controller: off, or a channel; the old channel's notes let go */
-        v = v < 0 ? 0 : v > 16 ? 16 : v;
-        if (v == proj.ctrl)
-            return;
-        ctrl_notes_off();
-        if (!proj.ctrl != !v)
-            say("CONTROLLER", v ? "ON: THE KEYS PLAY MIDI" : "OFF");
-        proj.ctrl = (uint8_t)v;
-        mark_dirty();
         return;
     }
     knob_range(k, &lo, &hi);
@@ -1163,19 +1272,17 @@ static void set_view(int v)
 static void lead_set(int on)                    /* LEAD on (ACTS off) or off (its notes let go) */
 {
     int i;
-    if (!on) {
+    if (!on)
         for (i = 0; i < NKEYS; i++)
             if (ui.keys >> i & 1u)
                 en_lead_off(53 + i);
-        ctrl_notes_off();
-    }
     ui.lead = (uint8_t)on;
     ui.acts = (uint8_t)!on;                      /* the keys: the lead, or the acts */
-    if (on && ui.view != V_CTRL)
+    if (on)
         set_view(V_LEAD);
-    else if (!on && (ui.view == V_LEAD || ui.view == V_CTRL))
+    else if (ui.view == V_LEAD)
         set_view(V_STORY);
-    say(on ? "LEAD" : "ACTS", on ? (proj.ctrl ? "THE KEYS PLAY MIDI" : EN_LEAD_NAME[proj.par[P_LSOUND]]) : "ON THE KEYS");
+    say(on ? "LEAD" : "ACTS", on ? EN_LEAD_NAME[proj.par[P_LSOUND]] : "ON THE KEYS");
 }
 
 static void button(int b)
@@ -1200,6 +1307,15 @@ static void button(int b)
             return;
         }
     switch (b) {
+    case B_GLO:                                  /* (0.9) twice: the Controller mode (once: nothing, so a slip is safe) */
+        if (plat_ms() - ui.glo_t < 450u) {
+            ui.glo_t = 0;
+            ctl_set(1);
+        } else {
+            ui.glo_t = plat_ms();
+            say("GLO", "AGAIN: CONTROLLER");
+        }
+        break;
     case B_PLAY:
         sp_tp.playing = !en_playing;
         sp_tp.play_t = plat_ms();
@@ -1218,15 +1334,13 @@ static void button(int b)
             int i;
             ui.rec_t = 0;
             en_freeze(!en_frozen);
-            if (ui.lead) {
+            if (ui.lead)
                 for (i = 0; i < NKEYS; i++)
                     if (ui.keys >> i & 1u)
                         en_lead_off(53 + i);
-                ctrl_notes_off();                /* (0.9) */
-            }
             ui.lead = (uint8_t)!ui.lead;
             ui.acts = (uint8_t)!ui.lead;
-            say(ui.lead ? "LEAD" : "ACTS", ui.lead ? (proj.ctrl ? "THE KEYS PLAY MIDI" : EN_LEAD_NAME[proj.par[P_LSOUND]]) : "ON THE KEYS");
+            say(ui.lead ? "LEAD" : "ACTS", ui.lead ? EN_LEAD_NAME[proj.par[P_LSOUND]] : "ON THE KEYS");
             break;
         }
         ui.rec_t = plat_ms();
@@ -1234,13 +1348,6 @@ static void button(int b)
         en_freeze(!en_frozen);                   /* the engine takes it at its next block */
         break;
     case B_OCTDN: case B_OCTUP:                  /* (0.8) Answer, from any page: five steps (both held: off, above) */
-        if (ui.view == V_CTRL) {                 /* (0.9) on the Controller's page: the keys an octave down / up */
-            char t[8];
-            knob_set(P_LOCT, proj.par[P_LOCT] + (b == B_OCTUP ? 1 : -1));
-            en_param_text(P_LOCT, proj.par[P_LOCT], t);
-            say("OCTAVE", t);
-            break;
-        }
         ans_step(ans_cur() + (b == B_OCTUP ? 1 : -1));
         break;
     case B_SAVE:
@@ -1340,6 +1447,10 @@ static void input(void)
         ui.keys = keys;
         return;
     }
+    if (ui.ctl) {                                /* (0.9) the Controller mode: its own panel */
+        ctl_input(btn, keys);
+        return;
+    }
     ch = btn ^ ui.btn;
     ui.btn = btn;
     for (i = 0; i < EN_NFX; i++) {             /* the punch-ins: on while held; a quick second press latches */
@@ -1404,12 +1515,9 @@ static void input(void)
     }
     ch = keys ^ ui.keys;
     ui.keys = keys;
-    for (i = 0; i < NKEYS && ui.lead; i++)      /* LEAD: the keys play (F3 is MIDI 53); (0.9) the Controller on:
-                                                  * they play MIDI instead */
+    for (i = 0; i < NKEYS && ui.lead; i++)      /* LEAD: the keys play (F3 is MIDI 53) */
         if (ch >> i & 1u) {
-            if (proj.ctrl)
-                ctrl_key((int)i, (int)(keys >> i & 1u));
-            else if (keys >> i & 1u)
+            if (keys >> i & 1u)
                 en_lead_on(53 + (int)i, 100);
             else
                 en_lead_off(53 + (int)i);
@@ -1520,8 +1628,6 @@ static void input(void)
             set_view(V_SPACE);
         } else {                                 /* round the bend: past the last page to the first, and back */
             set_view(PAGE_ORDER[(page_pos(ui.view) + (e > 0 ? 1 : -1) + NPAGES) % NPAGES]);
-            if (ui.view == V_CTRL && proj.ctrl && !ui.lead)   /* (0.9) the Controller's page: the keys play */
-                lead_set(1);
         }
         ui.turn_t = plat_ms();
     }
@@ -1802,7 +1908,7 @@ static void draw_head(void)                     /* along the very top: the page 
     caps(t, ui.help == B_HOME + 1 ? "Buttons" : VIEW_NAME[ui.view], sizeof t);
     cv_text(8, 1, &FONT_XS, t, K_ACC);
     x = 82;                                      /* (the dots in one place, whatever the name's length) */
-    for (k = 0; k < NPAGES; k++)
+    for (k = 0; k < NPAGES && !ui.ctl; k++)
         cv_round(x + k * 7, 6, 4, 4, 2, k == pg ? K_ACC : K_LINE);
     if (batt() >= 0)
         draw_batt(240 - 8 - BATT_W, batt());
@@ -1823,11 +1929,25 @@ static void draw_bar(void)
     h = hash(h, (uint32_t)proj.par[P_ENERGY]);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
+    h = hash(h, (uint32_t)ui.ctl);
     if (h == ui.sig[0])
         return;
     ui.sig[0] = h;
     cv_begin(240, BAR_H, K_BG);
     cv_rect(0, 0, 240, 1, K_LINE);
+    if (ui.ctl) {                                /* (0.9) the Controller mode: MIDI, and the way back */
+        cv_round(192, 3, 42, 16, 4, K_PAD);
+        cv_round(193, 4, 40, 14, 3, K_BG);
+        text_c(213, 4, &FONT_XS, "MIDI", K_PAD);
+        if (msg) {
+            int32_t x = cv_text(8, 4, &FONT_XS, ui.msg[0], K_TEXT);
+            cv_text(x + 6, 4, &FONT_XS, ui.msg[1], ui.msg_alert ? K_ALERT : K_ACC);
+        } else {
+            cv_text(8, 4, &FONT_XS, "GLO twice: back to StoryBox", K_DIM);
+        }
+        cv_blit(0, BAR_Y);
+        return;
+    }
     {   /* the mode, boxed, at the right */
         const char *m = ui.lead ? "LEAD" : "ACTS";
         uint16_t c = ui.lead ? K_ALERT : K_ACC;   /* (0.7: LEAD in pink) */
@@ -2256,7 +2376,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_SEL: L("ACTS"); L("THE CHORD, THE LOOP, THE ONE-SHOTS,"); L("THE ACTS (EFFECTS 2: SELECT)"); break;
     case B_FX: L("EFFECTS"); L("EACH INSTRUMENT'S OWN:"); L("SHIMMER, ECHO, DRIVE, PUNCH"); break;
-    case B_GLO: L("SETUP"); L("ROOT, TEMPO, SLEEP, FADE"); break;
+    case B_GLO: L("TWICE: CONTROLLER MODE"); L("KEYS, KNOBS, BUTTONS SEND MIDI"); L("TWICE AGAIN: BACK"); break;
     case B_EDIT: L("LEAD: THE KEYS PLAY A LEAD"); L("IN THE SCALE. KNOB 4: ITS OCTAVE"); L("AGAIN: BACK TO THE ACTS"); break;
     case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); L("TWICE: KEYS LEAD / ACTS"); break;
     case B_OCTDN: L("ANSWER: A STEP DOWN"); L("BOTH: ANSWER OFF"); break;
@@ -2460,33 +2580,8 @@ static void draw_lead(void)
         if (trace[e].on)
             cv_disc(x1 - 2, y, 6, trace[e].ans ? K_BELL : K_ACC);
     }
-    if (ui.view == V_CTRL) {                     /* (0.9) the Controller: its channel and octave, or how to turn it on */
-        char o[8];
-        const char *s = proj.ctrl ? "MIDI CH " : "OFF: SYSTEM, KNOB 4";
-        int j = 0;
-        while (*s)
-            t[j++] = *s++;
-        t[j] = 0;
-        if (proj.ctrl) {
-            itoa_u(proj.ctrl, t + j);
-            while (t[j])
-                j++;
-            t[j++] = ' ';
-            t[j++] = ' ';
-            en_param_text(P_LOCT, proj.par[P_LOCT], o);
-            for (s = "OCT "; *s; )
-                t[j++] = *s++;
-            for (s = o; *s && j < 22; )
-                t[j++] = *s++;
-            t[j] = 0;
-        }
-        cv_text(x1 - text_w(&FONT_XS, t), 0, &FONT_XS, t, proj.ctrl ? K_ACC : K_ALERT);
-        if (proj.ctrl && !ui.lead)
-            cv_text(x0, bot - 12, &FONT_XS, "REC TWICE: THE KEYS PLAY", K_DIM);
-    } else {
-        caps(t, EN_LEAD_NAME[proj.par[P_LSOUND]], sizeof t);
-        cv_text(x1 - text_w(&FONT_XS, t), 0, &FONT_XS, t, K_PAD);
-    }
+    caps(t, EN_LEAD_NAME[proj.par[P_LSOUND]], sizeof t);
+    cv_text(x1 - text_w(&FONT_XS, t), 0, &FONT_XS, t, K_PAD);
     {                                            /* the chord now, top left */
         const char *c = chord_now(nm);
         int32_t w = text_w(&FONT_B, c);
@@ -2661,6 +2756,79 @@ static void draw_viz(void)
             b = b > 255 ? 255 : b;
             cv_pset(x, y, RGB(r, g, b));
         }
+    }
+}
+
+/* (0.9) the Controller mode: the channel and octave; where it goes (USB, Bluetooth MIDI); PRESETS and ALGORITHM's
+ * values (K1..K4 are above, as knobs); the keys, the ones down lit; the last message sent */
+static void draw_ctrl(void)
+{
+    char t[32];
+    int i, j;
+    int32_t x;
+    const int ble = plat_ble_state(), bc = plat_ble_connected(), bl = plat_ble_linked(),
+              usb = plat_midi_out_room(TO_USB) > 0;
+    t[0] = 'C', t[1] = 'H', t[2] = ' ';
+    itoa_u(ctl_ch() + 1u, t + 3);
+    x = cv_text(8, 0, &FONT_B, t, K_ACC);
+    cv_text(x + 10, 5, &FONT_XS, "MIDI CHANNEL (SELECT)", K_DIM);
+    t[0] = 'O', t[1] = 'C', t[2] = 'T', t[3] = ' ', t[4] = ui.ctl_oct < 0 ? '-' : '+';
+    t[5] = (char)('0' + (ui.ctl_oct < 0 ? -ui.ctl_oct : ui.ctl_oct));
+    t[6] = 0;
+    cv_text(232 - text_w(&FONT_XS, t), 5, &FONT_XS, t, K_TEXT);
+    {                                            /* where it goes: lit when someone listens */
+        const char *bt = ble != BLE_READY ? "BT MIDI OFF" : bc ? "BT MIDI ON" : bl ? "BT LINKED" : "BT MIDI";
+        uint16_t uc = usb ? K_PAD : K_LINE, bcol = bc ? K_PAD : bl ? K_ACC : K_LINE;
+        int32_t w = text_w(&FONT_XS, "USB") + 12;
+        cv_round(8, 24, w, 15, 4, uc);
+        cv_round(9, 25, w - 2, 13, 3, K_BG);
+        cv_text(14, 25, &FONT_XS, "USB", uc);
+        x = 8 + w + 6;
+        w = text_w(&FONT_XS, bt) + 12;
+        cv_round(x, 24, w, 15, 4, bcol);
+        cv_round(x + 1, 25, w - 2, 13, 3, K_BG);
+        cv_text(x + 6, 25, &FONT_XS, bt, bcol);
+    }
+    for (j = 0; j < 2; j++) {                    /* PRESETS (CC 24), ALGORITHM (CC 25) */
+        const int32_t y = 46 + j * 14, bx = 92, bw = 140;
+        const int v = ui.cc[4 + j];
+        cv_text(8, y - 3, &FONT_XS, j ? "ALGO  CC 25" : "PRESET CC 24", K_DIM);
+        cv_rect(bx, y + 2, bw, 5, K_PANEL);
+        cv_rect(bx, y + 2, bw * v / 127, 5, K_BELL);
+    }
+    for (i = 0; i < NKEYS; i++) {                /* the keys, F3 .. G5: the black ones shorter, the ones down lit */
+        const int pc = (5 + i) % 12, blk = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10, on = ui.keys >> i & 1u;
+        const int32_t kx = 12 + i * 8, ky = 78, kh = blk ? 22 : 34;
+        cv_round(kx, ky, 7, kh, 2, on ? K_ACC : blk ? K_LINE : mix(K_PANEL, K_TEXT, 5));
+        if (pc == 0)                             /* the Cs, named */
+            cv_text(kx - 1, ky + 36, &FONT_XS, "C", K_DIM);
+    }
+    if (ui.ctl_last[0]) {                        /* the last message */
+        const uint32_t st = ui.ctl_last[0] & 0xF0u, d1 = ui.ctl_last[1], d2 = ui.ctl_last[2];
+        char n[8];
+        int k = 0;
+        const char *a = st == 0x90u ? "NOTE " : st == 0x80u ? "NOTE OFF " : "CC ";
+        while (*a)
+            t[k++] = *a++;
+        if (st == 0xB0u) {
+            itoa_u(d1, t + k);
+            while (t[k])
+                k++;
+            t[k++] = ' ';
+            t[k++] = '=';
+            t[k++] = ' ';
+            itoa_u(d2, t + k);
+        } else {
+            a = EN_NOTE_NAME[d1 % 12u];
+            while (*a)
+                t[k++] = *a++;
+            itoa_u(d1 / 12u - 1u, n);
+            for (a = n; *a; )
+                t[k++] = *a++;
+            t[k] = 0;
+        }
+        cv_text(8, 130, &FONT_XS, "SENT", K_LINE);
+        cv_text(44, 130, &FONT_XS, t, K_TEXT);
     }
 }
 
@@ -3003,7 +3171,7 @@ static int ring_focus(void)                      /* an instrument's page: its ri
 static void draw_main(void)
 {
     uint32_t h, i;
-    int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD || ui.view == V_CTRL ? 3 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
+    int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD ? 3 : ui.view == V_CTRL ? 14 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
                ui.view == V_GARDEN ? 6 : ui.view == V_SETUP ? 7 : ui.view == V_SYSTEM ? 8 : ui.view == V_MIX ? 9 :
                ui.view == V_COLR ? 10 : ui.view == V_BT ? 11 : ui.view == V_SHOTS ? 12 : ui.view == V_VIZ ? 13 : 0;
     lead_trace_tick();
@@ -3036,7 +3204,6 @@ static void draw_main(void)
     case 3:
         h = hash(hash(h, (uint32_t)proj.par[P_LSOUND] | (uint32_t)proj.par[P_LOCT] << 8 | (uint32_t)proj.par[P_ROOT] << 16 | lead_pool() << 20),
                  ui.keys | (uint32_t)ui.lead << 31);
-        h = hash(h, (uint32_t)proj.ctrl);
         h = hash(h, plat_ms() / 50u);           /* (the trace drifts) */
         break;
     case 9:
@@ -3069,6 +3236,14 @@ static void draw_main(void)
         h = hash(hash(hash(h, (uint32_t)plat_bta_state() | (uint32_t)bt.sel << 4 | (uint32_t)bt.n << 8 |
                                   (uint32_t)plat_bta_out_device() << 12 | (uint32_t)proj.bt_off << 13),
                       plat_ms() / 400u), (uint32_t)bt.name[bt.sel][0] | (uint32_t)bt.conn[0] << 8 | (uint32_t)bt.name[0][1] << 16);
+        break;
+    case 14:                                     /* (0.9) the Controller */
+        h = hash(hash(hash(h, ui.keys), (uint32_t)ui.cc[0] | (uint32_t)ui.cc[1] << 8 | (uint32_t)ui.cc[2] << 16 |
+                                           (uint32_t)ui.cc[3] << 24),
+                 (uint32_t)ui.cc[4] | (uint32_t)ui.cc[5] << 8 | (uint32_t)(ui.ctl_oct + 8) << 16 | (uint32_t)proj.ctrl << 20);
+        h = hash(hash(h, (uint32_t)ui.ctl_last[0] | (uint32_t)ui.ctl_last[1] << 8 | (uint32_t)ui.ctl_last[2] << 16),
+                 (uint32_t)plat_ble_state() | (uint32_t)plat_ble_connected() << 4 | (uint32_t)plat_ble_linked() << 5 |
+                     (uint32_t)(plat_midi_out_room(TO_USB) > 0) << 6 | (uint32_t)ui.btn << 8);
         break;
     case 13:                                     /* (0.8.25) the Visualizer: about 12 frames a second (each pixel
                                                   * worked out: the main loop's time kept for the rest) */
@@ -3125,6 +3300,7 @@ static void draw_main(void)
     case 11: draw_bt(); break;
     case 12: draw_shots(); break;
     case 13: draw_viz(); break;
+    case 14: draw_ctrl(); break;
     default:
         if (ring_focus() >= 0)                   /* (0.7: an instrument's page, every instrument's strips, its own bright) */
             draw_inst_strips(ring_focus());
@@ -3203,6 +3379,12 @@ static int breath(void)                          /* lit, then fading down to dar
 static void leds(void)
 {
     uint32_t b = 0, k = 0, km = 0, kd = 0, i, ap = lead_pool(), db, play = 1u << B_PLAY;
+    if (ui.ctl) {                                /* (0.9) the Controller mode: GLO lit (the way out); what is down lit */
+        b = proj.leds ? (1u << B_GLO | ui.btn) & ~play : 0u;
+        plat_lights(b, proj.leds ? ui.keys : 0u, 0u, 0u, 0);
+        plat_lights_mid(0, 0);
+        return;
+    }
     if (VIEW_BTN[ui.view] != NOBTN)
         b |= 1u << VIEW_BTN[ui.view];
     for (i = 0; i < EN_NFX; i++)                 /* the punch-ins on: lit */

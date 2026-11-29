@@ -1,52 +1,70 @@
-# (0.9) the Controller: System's knob 4 a MIDI channel; then the keys (LEAD) send notes on it, not the lead's sound;
-# the Controller page's knobs send CC 20..23; OCT- / OCT+ there move the keys an octave
+# (0.9) the Controller mode: GLO twice; StoryBox rests, silent; every key sends a note, K1..K4 CC 20..23, PRESETS
+# CC 24, ALGORITHM CC 25, the other buttons CC 102 + the button (127 down, 0 up), SELECT the channel, OCT- / OCT+
+# the octave; over USB and Bluetooth MIDI. GLO twice again: back, playing again if it was
 wait 300
 listen
+wait 2000
+expect playing 1
 tap GLO
-turn SELECT 1
-expect view 11
-spin K4 5
-wait 300
-out
-turn SELECT -2
+said GLO AGAIN
+expect view 0
+tap GLO
+said CONTROLLER EVERYTHING SENDS MIDI
 expect view 15
-said LEAD THE KEYS PLAY MIDI
+wait 1500
+expect playing 0
 out
 tapkey 0
-expect_out USB 94 35 64
-expect_out USB 84 35 00
+expect_out USB 90 35 64
+expect_out USB 80 35 00
+tapkey 26
+expect_out USB 90 4F 64
+turn SELECT 4
+said CHANNEL 5
 tap OCT+
+said OCTAVE +1
+out
 tapkey 0
 expect_out USB 94 41 64
-# (0.9) and over Bluetooth MIDI, when a tablet or a computer listens there
+spin K1 3
+expect_out USB B4 14 03
+spin K4 10
+expect_out USB B4 17 0A
+turn PRESET 2
+expect_out USB B4 18 02
+turn ALGO 1
+expect_out USB B4 19 01
+tap ENV
+expect_out USB B4 68 7F
+expect_out USB B4 68 00
+tap PLAY
+expect_out USB B4 70 7F
+# the story's own notes: none while it rests
+expect_no_out USB 90 39 4A
+# Bluetooth MIDI too, when a tablet or a computer listens there
 ble connect
 wait 200
 out
 tapkey 0
 expect_out BLE 94 41 64
 expect_out USB 94 41 64
-spin K1 3
-expect_out USB B4 14 03
-spin K4 10
-expect_out USB B4 17 0A
 key 4 down
 key 7 down
 wait 400
 shot controller.png
 key 4 up
 key 7 up
+# silent: nothing from the FM-1
+peakreset
+wait 500
+expect peak_db_max -80
+# back
 out
-tap REC
-tap REC
-said ACTS ON THE KEYS
+tap GLO
+tap GLO
+said STORYBOX BACK
+expect view 0
+wait 2000
+expect playing 1
 tapkey 0
 expect_no_out USB 94 41 64
-# off: the keys play the lead's own sound again
-turn SELECT 1
-turn SELECT 1
-spin K4 -16
-tap REC
-tap REC
-out
-tapkey 0
-expect_no_out USB 94 35 64

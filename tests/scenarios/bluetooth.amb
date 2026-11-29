@@ -2,7 +2,8 @@
 # lets it go; Sound to: the FM-1's own and back; a speaker lost is said; at power-on nothing is called
 wait 300
 listen
-tap GLO
+tap HOME
+turn SELECT -4
 turn SELECT 2
 wait 100
 expect view 12
@@ -51,7 +52,8 @@ listen
 wait 3200
 expect bta_known 1
 # held SAVE on the page: forgotten
-tap GLO
+tap HOME
+turn SELECT -4
 turn SELECT 2
 wait 100
 press SAVE

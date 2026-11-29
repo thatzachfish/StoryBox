@@ -13,13 +13,15 @@ press EDIT
 wait 700
 release EDIT
 wait 4000
-tap GLO
-turn SELECT -5
+tap HOME
+turn SELECT -4
+turn SELECT -4
 expect view 6
 spin K4 1
 expect par21 1
-tap GLO
-turn SELECT -6
+tap HOME
+turn SELECT -4
+turn SELECT -5
 spin K1 -20
 expect par0 30
 tap PLAY

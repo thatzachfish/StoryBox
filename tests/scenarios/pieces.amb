@@ -16,8 +16,9 @@ expect piece 1
 expect par3 62
 shot warmup.png
 # the bells' level on this act (the Bells page), kept with it
-tap GLO
-turn SELECT -5
+tap HOME
+turn SELECT -4
+turn SELECT -4
 expect view 6
 spin K1 -5
 expect par1 50

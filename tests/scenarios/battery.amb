@@ -20,7 +20,8 @@ wait 100
 shot unread.png
 # the Setup page, with the CPU beside it
 battery 2
-tap GLO
+tap HOME
+turn SELECT -4
 wait 300
 shot setup.png
 listen

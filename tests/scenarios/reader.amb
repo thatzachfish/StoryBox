@@ -9,11 +9,13 @@ listen
 where
 said Scale D, E, F, G, A, B, C
 # a page settles before it is said
-tap GLO
-turn SELECT -6
+tap HOME
+turn SELECT -4
+turn SELECT -5
 wait 300
 said Pad page: Level 50, Swell 45, Sound Rhodes, Bright 45
-tap GLO
+tap HOME
+turn SELECT -4
 wait 300
 said Setup page: Root D, Tempo 86, Sleep Off, Fade 5s
 # the sleep timer: a quarter hour

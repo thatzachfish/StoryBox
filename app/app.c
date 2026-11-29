@@ -29,6 +29,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12)
         gain_q12 = m * m >> 12;
     }
     en_render(lr, n, gain_q12);
+    if (app_ctl)                                 /* (0.9) the Controller mode: nothing heard, anywhere */
+        for (i = 0; i < 2u * n; i++)
+            lr[i] = 0;
     bt_copied = 0;
     if (quiet && n <= APP_BLOCK) {               /* kept for Bluetooth before the gain after it mutes it */
         for (i = 0; i < 2u * n; i++)

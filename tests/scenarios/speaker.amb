@@ -3,7 +3,7 @@
 wait 300
 listen
 tap HOME
-turn SELECT 14
+turn SELECT 13
 wait 200
 expect usb_audio_full 0
 turn K1 -1
@@ -30,17 +30,17 @@ shot visualizer.png
 turn K4 50
 wait 300
 shot viz_glow.png
-turn SELECT -15
+turn SELECT -14
 wait 300
 shot theme_night_story.png
 turn SELECT 1
 wait 300
 shot theme_night_acts.png
-turn SELECT 14
+turn SELECT 13
 turn K3 -1
 wait 300
 said Sky Dusk
-turn SELECT -13
+turn SELECT -12
 wait 300
 shot theme_dusk_mixer.png
 
