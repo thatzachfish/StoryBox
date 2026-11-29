@@ -307,6 +307,11 @@ environmental) he liked Afro-folk best, with the acid bass, and the kalimba (nar
 Mixolydian, 116, kalimba, the Round bass (not the Acid: his mistake, he said), a new Highlife kit (the kick on one and three, off-beat hats, the shaker, an
 agogo bell's timeline). He found the Guitar quiet and indistinct: to improve.
 
+0.9.0-0.9.1 (2026-11-28): Controller mode (GLO twice): silent; keys, six knobs, buttons as MIDI over USB and
+Bluetooth. Works with Loopy Pro (Zach). 0.9.2, Argo 3, hip hop: Thump bass (808, struck by the kick), Boom bap kit,
+Horns (the pad's fifth sound: two-bar riffs over the pad, easing in). Rooftop rebuilt round them (one kit and bass all
+through: changing both mid-story felt "not integrated"); Intermission (Zach: "pretty dope") and Palm Wine got horns.
+
 ## Visualizer page (Zach, 2026-11-25): built in 0.8.25
 Of four sketches (Bloom, Tide, Ripples, Drift) he chose Tide: layered waves, bass the deepest wave, the pad the middle,
 the melody the bright crest. Knobs: K1 Gravity (the down direction turns; the water sloshes and settles, fluid), K2
