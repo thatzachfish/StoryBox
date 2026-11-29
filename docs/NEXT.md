@@ -325,3 +325,25 @@ Ember), K4 Glow (the crests lit by the music). Mockup: the "StoryBox Visualizer"
 - GLO is now Controller mode only (twice); a single tap does nothing.
 - Next in the plan: the hip-hop sounds (thick thumpy bass, boom-bap kit, horn stabs), then Groove mode (live
   loop recording over the beat, each layer its own length 1..64 beats, own voices, tap mutes on the bar, undo).
+
+## Groove mode: the design (agreed with Zach, 2026-11-29; mockups on the "Groove mode" design canvas)
+- GLO twice opens a mode picker: F StoryBox, G Groove, A Controller (a key picks; GLO twice again: back).
+- Groove takes the story's key, scale, tempo and sounds, and starts from silence (no story band lane, for now).
+- Four lanes: Chords (the pad's sound: Rhodes .. Horns), Keys (the melody's), Bass, Drums. Each its own length,
+  1 .. 64 beats, all on one clock. Recorded by playing (note events, timing kept, gently quantized; a key played a
+  hair early lands where it was heard), never step-programmed.
+- PRESETS picks the lane; the keys play it; KNOB 1-4: Level, Length, Sound, Tone (Drums: Swing).
+- REC: record the picked lane; REC again closes the loop on the nearest beat (Length Auto) or it closes itself
+  at a set Length. On a playing lane REC overdubs; again: stop overdubbing. Hold REC: clear the lane.
+- EDIT: undo the last pass; hold: redo. PLAY: start / stop everything. SELECT: tempo. ALGORITHM: quantize
+  (Off, Light, Tight). OCT-/OCT+: the picked lane an octave. HOME: the four lanes at a glance.
+- Length while playing: longer repeats the loop to fill (ready to overdub); shorter plays the start, nothing lost.
+- Hold SEL: the keys are mutes, as in StoryBox's ACTS: F#4 Chords, G#4 Keys, A#4 Bass, C#5 Drums; out and in
+  land on the next bar. Muted lanes keep looping silently.
+- ENV LFO ARP SEQ: the punch-ins, as in StoryBox, over the whole groove.
+- Drums on the keys: each white key a drum (kick, snare, hat, open hat, clap, rim, shaker, toms, ride, bell...),
+  the black key beside it the same drum softer (ghosts).
+- SAVE: keeps the groove with the story it came from (one per story); there next time you enter Groove from it.
+  (Zach unsure: may change to separate groove slots later.)
+- Velocity on the keys (Controller and Groove): a later bonus.
+- Build in steps: the picker and the Drums lane first, then Bass, Keys, Chords, then saving.
