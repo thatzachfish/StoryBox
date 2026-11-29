@@ -386,6 +386,10 @@ MIDI comes in over USB and the TRS jack, and goes out over USB.
 - The Controller page comes just after Lead. Turning to it with the Controller on makes the keys
   play. Its four knobs send CC 20, 21, 22 and 23 on the same channel, 0 .. 127: in Loopy Pro, use
   MIDI learn on any control and turn the knob. OCT- / OCT+ on this page move the keys an octave.
+- Bluetooth MIDI too: the keys and knobs also go to a tablet or computer connected to the FM-1
+  over Bluetooth MIDI (in Loopy Pro: Settings, MIDI, Bluetooth MIDI devices, the FM-1). No cable
+  needed. The story's parts and its clock go over USB only (Bluetooth's timing is too loose for a
+  clock), so for Loopy to follow StoryBox's tempo, use USB.
 - The story's own MIDI out (the parts on 1, 2, 3, 10, and the clock) is the System page's
   MIDI out knob, separate. Leave it on to keep Loopy in time: the clock goes with it. Set Loopy's
   instruments to listen on the Controller's channel only, so the parts' notes don't play them.

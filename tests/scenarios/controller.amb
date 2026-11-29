@@ -18,6 +18,13 @@ expect_out USB 84 35 00
 tap OCT+
 tapkey 0
 expect_out USB 94 41 64
+# (0.9) and over Bluetooth MIDI, when a tablet or a computer listens there
+ble connect
+wait 200
+out
+tapkey 0
+expect_out BLE 94 41 64
+expect_out USB 94 41 64
 spin K1 3
 expect_out USB B4 14 03
 spin K4 10

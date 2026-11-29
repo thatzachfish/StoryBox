@@ -772,12 +772,16 @@ static void bt_tick(int page)                   /* every frame: what happened, s
 /* (0.9) the Controller: with a channel set, the keys (while they play, LEAD) send MIDI notes instead of the lead's
  * sound, OCT- / OCT+ on its page move them an octave, and its page's four knobs send CC 20..23: for Loopy Pro, or
  * anything listening over USB */
+static void ctrl_out(uint32_t st, uint32_t d1, uint32_t d2)   /* over USB and Bluetooth MIDI, whichever listens */
+{
+    plat_midi_send(st >> 4 | st << 8 | d1 << 16 | d2 << 24, TO_USB | TO_BLE_HOST);
+}
 static void ctrl_notes_off(void)                /* every key's note sent out: let go */
 {
     int i;
     for (i = 0; i < NKEYS; i++)
         if (ui.kout[i]) {
-            en_midi_out(0x80u | (uint32_t)(proj.ctrl ? proj.ctrl - 1 : 0), ui.kout[i] - 1u, 0);
+            ctrl_out(0x80u | (uint32_t)(proj.ctrl ? proj.ctrl - 1 : 0), ui.kout[i] - 1u, 0);
             ui.kout[i] = 0;
         }
 }
@@ -790,11 +794,11 @@ static void ctrl_key(int i, int down)            /* a key: its note out (the Lea
         while (n < 0)
             n += 12;
         if (ui.kout[i])
-            en_midi_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
-        en_midi_out(0x90u | (uint32_t)(proj.ctrl - 1), (uint32_t)n, 100);
+            ctrl_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
+        ctrl_out(0x90u | (uint32_t)(proj.ctrl - 1), (uint32_t)n, 100);
         ui.kout[i] = (uint8_t)(n + 1);
     } else if (ui.kout[i]) {
-        en_midi_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
+        ctrl_out(0x80u | (uint32_t)(proj.ctrl - 1), ui.kout[i] - 1u, 0);
         ui.kout[i] = 0;
     }
 }
@@ -1015,7 +1019,7 @@ static void knob_set(int k, int v)
         if (v != ui.cc[k - K_CC1]) {
             ui.cc[k - K_CC1] = (uint8_t)v;
             if (proj.ctrl)
-                en_midi_out(0xB0u | (uint32_t)(proj.ctrl - 1), (uint32_t)(CC_FIRST + k - K_CC1), (uint32_t)v);
+                ctrl_out(0xB0u | (uint32_t)(proj.ctrl - 1), (uint32_t)(CC_FIRST + k - K_CC1), (uint32_t)v);
         }
         return;
     }
