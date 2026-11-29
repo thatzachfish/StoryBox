@@ -2652,14 +2652,16 @@ static void pad_bus(uint32_t n)
  * a trombone on its root below) hits short stabs on the beat's pushes instead of breathing: each player two saws a
  * few cents apart through two low-passes that open with how hard it blows (brass's bark: louder, brighter), scooping
  * up into pitch, a breath of air; a stab swells in ~8 ms, punches, settles and is cut off (longer with Swell), each
- * player a hair off the others. The rhythm: one of six stab figures, picked every two bars (busier with Energy) */
+ * player a hair off the others. The rhythm (0.9: funkier, Zach: "not too stabby"): two-bar riffs as a horn section
+ * plays them, pushes on the off-sixteenths (swung, as the drums), short ghosts, notes held over the beat, now and then
+ * one falling away at its end; one of eight riffs every two bars (busier with Energy), and sometimes a phrase out */
 #define NHORN 5
 static struct {
-    float ph[2], inc, scoop, amp, env, lp[2], pan, det;
+    float ph[2], inc, scoop, amp, env, lp[2], pan, det, fall;
     int32_t t, len, wait;
     uint8_t on, midi_note;
 } horn[NHORN];
-static uint16_t horn_pat;
+static int8_t horn_fig = -1;                     /* the riff these two bars (-1: resting) */
 static uint32_t horn_seed = 0x2545F491u;
 static float horn_level;
 static float hnoise(void)
@@ -2667,11 +2669,13 @@ static float hnoise(void)
     horn_seed = horn_seed * 1664525u + 1013904223u;
     return (float)(int32_t)horn_seed * (1.0f / 2147483648.0f);
 }
-static void horn_hit(float vel)
+static void horn_hit(float vel, float len, int off, int fall)   /* len: sixteenths */
 {
     static const float PAN[NHORN] = {-0.45f, 0.4f, -0.1f, 0.2f, 0.0f};
     int k, nn = chord_nt < 4 ? chord_nt : 4;
-    const float len = 0.13f + 0.0022f * (float)par[P_SWELL];   /* (0.13 .. 0.35 s) */
+    const float secs = fm_maxf(len * step_len * (0.55f + 0.006f * (float)par[P_SWELL]) * (1.0f / EN_SR), 0.07f);   /* (Swell:
+                                                  * clipped short .. held full) */
+    const int32_t sw = off ? (int32_t)(swing * step_len) : 0;
     for (k = 0; k < NHORN; k++) {
         int n;
         if (k < 4 && k >= nn)
@@ -2686,23 +2690,44 @@ static void horn_hit(float vel)
         horn[k].amp = vel * (0.85f + 0.15f * frand()) * (k == 4 ? 0.9f : 1.0f);
         horn[k].env = 0.0f;
         horn[k].t = 0;
-        horn[k].len = (int32_t)(len * (0.92f + 0.16f * frand()) * EN_SR);
-        horn[k].wait = (int32_t)(frand() * 0.008f * EN_SR);   /* (a hair off each other) */
+        horn[k].len = (int32_t)(secs * (0.92f + 0.16f * frand()) * EN_SR);
+        horn[k].wait = sw + (int32_t)(frand() * 0.008f * EN_SR);   /* (swung; a hair off each other) */
+        horn[k].fall = fall ? 1.0f : 0.0f;
         horn[k].pan = PAN[k];
         horn[k].on = 1;
         horn[k].midi_note = (uint8_t)n;
         midi(0x90, (uint32_t)n, (uint32_t)(40.0f + 80.0f * vel));
     }
 }
+typedef struct { uint8_t step, len, vel, fall; } hnote_t;   /* step 0..31 of two bars; len in sixteenths; vel %; fall */
+#define HF(st, l, v, f) {st, l, v, f}
+static const hnote_t HRIFF[8][8] = {
+    {HF(0, 2, 90, 0), HF(3, 1, 55, 0), HF(6, 3, 80, 0), HF(16, 2, 90, 0), HF(22, 1, 55, 0), HF(23, 4, 80, 1)},   /* pushes */
+    {HF(0, 3, 85, 0), HF(20, 2, 70, 0)},                                                     /* sparse */
+    {HF(2, 1, 70, 0), HF(3, 1, 60, 0), HF(8, 4, 85, 0), HF(18, 1, 70, 0), HF(19, 1, 60, 0), HF(24, 3, 80, 1)},   /* dah-dat DAAH */
+    {HF(0, 6, 80, 0), HF(14, 1, 55, 0), HF(15, 1, 70, 0), HF(16, 2, 90, 0), HF(22, 6, 80, 1)},   /* long, a pickup */
+    {HF(6, 1, 70, 0), HF(7, 2, 80, 0), HF(12, 1, 55, 0), HF(22, 1, 70, 0), HF(23, 2, 85, 0), HF(28, 1, 55, 0), HF(30, 1, 65, 0)},   /* offbeat */
+    {HF(0, 1, 90, 0), HF(2, 1, 50, 0), HF(7, 3, 80, 0), HF(16, 1, 90, 0), HF(18, 1, 50, 0), HF(23, 3, 80, 0)},   /* a call, twice */
+    {HF(3, 2, 75, 0), HF(10, 1, 60, 0), HF(11, 4, 85, 0), HF(26, 1, 60, 0), HF(27, 5, 85, 1)},   /* late, laid back */
+    {HF(0, 1, 85, 0), HF(3, 1, 60, 0), HF(6, 1, 70, 0), HF(10, 2, 80, 0), HF(16, 1, 85, 0), HF(19, 1, 60, 0), HF(22, 1, 70, 0), HF(26, 4, 80, 1)},   /* busy */
+};
 static void horn_step(void)                     /* each sixteenth, while Horns is the pad's sound */
 {
-    static const uint16_t FIG[6] = {0x0001u, 0x0081u, 0x0401u, 0x8001u, 0x0481u, 0x4081u};   /* one; one and the "a"
-                                                  * of two; one and three's "and"; one and a push into the next bar;
-                                                  * the busier two */
-    if (bar_pos == 0 && (en_barno & 1u) == 0u)
-        horn_pat = FIG[irand(2 + (int)((energy + 1.0f) * 2.0f))];
-    if (en_playing && !bd && par[P_PAD] > 0 && en_bar_len == 16 && (horn_pat >> bar_pos & 1u))
-        horn_hit(bar_pos == 0 ? 0.95f : 0.72f + 0.12f * frand());
+    int p, k;
+    if (bar_pos == 0 && (en_barno & 1u) == 0u) {  /* a new riff each two bars; quiet ones rest a phrase now and then */
+        const float e = (energy + 1.0f) * 0.5f;
+        horn_fig = frand() < 0.18f * (1.0f - e) ? -1 : (int8_t)irand(4 + (int)(e * 4.0f));
+    }
+    if (horn_fig < 0 || !en_playing || bd || par[P_PAD] <= 0 || en_bar_len != 16)
+        return;
+    p = bar_pos + ((en_barno & 1u) ? 16 : 0);
+    for (k = 0; k < 8; k++) {
+        const hnote_t *h = &HRIFF[horn_fig][k];
+        if (!h->len)
+            break;
+        if (h->step == p)
+            horn_hit((float)h->vel * 0.01f * (0.9f + 0.15f * frand()), (float)h->len, p & 1, h->fall && frand() < 0.6f);
+    }
 }
 static void render_horns(uint32_t n)
 {
@@ -2732,8 +2757,15 @@ static void render_horns(uint32_t n)
             else
                 env *= rel;
             horn[k].t++;
-            i0 = horn[k].inc * (1.0f - 0.03f * horn[k].scoop) * horn[k].det;   /* (scooping up from ~half a semitone) */
-            i1 = horn[k].inc * (1.0f - 0.03f * horn[k].scoop) / horn[k].det;
+            {
+                float fl = 1.0f - 0.03f * horn[k].scoop;   /* (scooping up from ~half a semitone) */
+                if (horn[k].fall > 0.0f && horn[k].t > horn[k].len * 2 / 3) {   /* a fall: the last third dropping */
+                    const float q = (float)(horn[k].t - horn[k].len * 2 / 3) / (float)(horn[k].len / 3 + 1);
+                    fl *= 1.0f - 0.2f * fm_minf(q * q, 1.5f);
+                }
+                i0 = horn[k].inc * fl * horn[k].det;
+                i1 = horn[k].inc * fl / horn[k].det;
+            }
             horn[k].scoop *= sc;
             x = blep_saw(p0, i0) + blep_saw(p1, i1) + hnoise() * 0.12f * env;
             p0 += i0;
