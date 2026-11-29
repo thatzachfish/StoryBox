@@ -1497,7 +1497,7 @@ static void g_enter(void)
     en_groove(1);
     ui.key_held |= ui.keys;
     set_view(V_GROOVE);
-    say("GROOVE", "REC, PLAY THE DRUMS, REC");
+    say("GROOVE", "REC, PLAY, REC");
 }
 static void g_leave(void)
 {

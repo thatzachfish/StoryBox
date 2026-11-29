@@ -11,7 +11,7 @@ expect view 17
 shot modes.png
 tapkey 2
 wait 100
-said GROOVE
+said GROOVE REC
 expect view 16
 expect groove 1
 spin K2 4
