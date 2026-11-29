@@ -2504,7 +2504,9 @@ volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];
 volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
 volatile uint32_t en_g_tick;
 volatile float en_g_glow[EN_GL];
-static double g_t;                               /* ticks since PLAY */
+static int32_t g_ti;                             /* ticks since PLAY: whole, and the tick's part gone (no doubles on
+                                                  * the FM-1) */
+static float g_fr;
 static uint32_t g_pul;                           /* the clock's pulses since PLAY (4 ticks each) */
 static int32_t g_done = -1;                      /* the last tick fired */
 static uint8_t g_q = 1;
@@ -2559,7 +2561,7 @@ static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or aft
     }
     return lo;
 }
-static int32_t g_now(void) { return (int32_t)g_t; }
+static int32_t g_now(void) { return g_ti; }
 static void g_drop_undone(int l)                 /* a new pass: what was undone is gone for good */
 {
     en_gev_t *e = &gev[GOFF[l]];
@@ -2834,7 +2836,7 @@ static void clock_pulse(void)
             tick();
     }
     if (en_g_on && ++g_pul && en_ext)
-        g_t = (double)(g_pul * 4u);              /* (following a clock: its pulses are the time) */
+        g_ti = (int32_t)(g_pul * 4u), g_fr = 0.0f;   /* (following a clock: its pulses are the time) */
     if (!en_ext)
         midi(0xF8, 0, 0);
     if (++pulse >= 6)
@@ -2848,7 +2850,8 @@ static void play_start(int from_top)
         pulse = 0;
         sixteenth = 0;
         bar_pos = 0;
-        g_t = 0.0;                               /* (0.10) Groove: the loops from their tops */
+        g_ti = 0;                                /* (0.10) Groove: the loops from their tops */
+        g_fr = 0.0f;
         g_pul = 0;
         g_done = -1;
         for (i = 0; i < EN_GL; i++)
@@ -5796,7 +5799,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
                 k = (uint32_t)w;
         }
         if (en_g_on && timed) {                  /* (0.10) Groove: cut at the next tick, so its notes land on it */
-            const float s = (float)((double)(int32_t)g_t + 1.0 - g_t) * step_len * (1.0f / 24.0f);
+            const float s = (1.0f - g_fr) * step_len * (1.0f / 24.0f);
             if ((float)k > s)
                 k = (uint32_t)s + 1u;
         }
@@ -5810,7 +5813,13 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         drums_wait_step((int32_t)k);
         g_wait_step((int32_t)k);
         if (en_g_on && timed)
-            g_t += (double)k * 24.0 / (double)step_len;
+        {
+            g_fr += (float)k * 24.0f / step_len;
+            while (g_fr >= 1.0f) {
+                g_fr -= 1.0f;
+                g_ti++;
+            }
+        }
         out += 2 * k;
         n -= k;
     }
