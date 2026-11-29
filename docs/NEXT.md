@@ -346,4 +346,4 @@ Ember), K4 Glow (the crests lit by the music). Mockup: the "StoryBox Visualizer"
 - SAVE: keeps the groove with the story it came from (one per story); there next time you enter Groove from it.
   (Zach unsure: may change to separate groove slots later.)
 - Velocity on the keys (Controller and Groove): a later bonus.
-- Build in steps: the picker and the Drums lane first, then Bass, Keys, Chords, then saving.
+- Build in steps: the picker and the Drums lane first (0.10), then Bass, Keys, Chords (0.10.3), then saving.

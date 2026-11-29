@@ -47,7 +47,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
 static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
 #define CC_BTN 102                             /* its buttons: CC 102 + the button (FX 102 .. REC 113), 127 held, 0 let go */
-static const uint8_t VIEW_KNOB[NVIEWS][4] = {
+static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row follows its lane) */
     {P_TEMPO, P_GROOVE, P_TENSION, K_WANDER},    /* (0.8: Tempo in Act's place: PRESETS is the act) */
     {P_EVOLVE, P_FREEDOM, P_DRIFT, P_MOTION},
     {P_PAD, P_BELLS, P_BASS, P_PULSE},
@@ -71,7 +71,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_FLTYPE, P_FLRES, P_FLCUT, P_FLSWEEP},     /* (0.8.14) Throw / Cloud: Type, Amount, Tone, Time */
     {P_SCSIZE, P_SCMIX, P_SCPITCH, P_SCSPREAD},  /* (0.8.14) Glitch / Shuffle: Type, Amount, Size, Vary */
 };
-static const char *const KNOB_LABEL[NVIEWS][4] = {
+static const char *KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Structure", "Tension", "Wander"},
     {"Evolve", "Freedom", "Drift", "Motion"},
     {"Pad", "Melody", "Bass", "Drums"},
@@ -143,6 +143,8 @@ static struct {
     uint8_t groove, glane, g_was, gq, gmap;   /* (0.10) Groove on; the lane picked; the story playing before; quantize;
                                          * the Drums' key map shown */
     uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
+    int8_t goct[EN_GL];                /* (0.10.3) each lane's octave */
+    uint8_t gkey[NKEYS];               /* (0.10.3) the note each key sent (+1), for its release */
     int8_t g_last;                     /* the last drum played (its name, big) */
     uint32_t grec_t, gedit_t;          /* REC, EDIT: pressed when (held: clear, redo) */
     uint16_t g_bpmn;                   /* (0.10.2) the tempos the first loop has set, seen */
@@ -1473,6 +1475,26 @@ static const char *const G_DRUM_NAME[EN_GDRUMS] = {"KICK", "SNARE", "HAT", "OPEN
 static const char *const G_DRUM_AB[EN_GDRUMS] = {"KK", "SN", "HH", "OH", "SH", "RD", "T1", "T2", "T3", "B1", "B2"};
 static int key_black(int i) { const int pc = (5 + i) % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
 static uint16_t g_col(int l) { return l == 0 ? K_PAD : l == 1 ? K_BELL : l == 2 ? K_BASS : K_PULSE; }
+static void g_knobs(void)                       /* (0.10.3) the picked lane's knobs: Level, Length, Sound, and its own */
+{
+    static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, P_PADTONE, P_BRIGHT}, {P_BELLS, K_GLEN, P_MSOUND, P_BTONE},
+                                         {P_BASS, K_GLEN, P_BSOUND, P_GLIDE}, {P_PULSE, K_GLEN, P_KIT, P_SWING}};
+    static const char *const L4[EN_GL] = {"Bright", "Tone", "Glide", "Swing"};
+    int i, l = ui.glane & 3;
+    for (i = 0; i < 4; i++)
+        VIEW_KNOB[V_GROOVE][i] = K[l][i];
+    KNOB_LABEL[V_GROOVE][2] = l == EN_GL_DRUMS ? "Kit" : "Sound";
+    KNOB_LABEL[V_GROOVE][3] = L4[l];
+}
+static void g_keys_off(void)                    /* (0.10.3) the keys held: let go (a lane changed, an octave moved) */
+{
+    int i;
+    for (i = 0; i < NKEYS; i++)
+        if (ui.gkey[i]) {
+            en_gnote(ui.glane & 3, ui.gkey[i] - 1, 0, 0);
+            ui.gkey[i] = 0;
+        }
+}
 
 static void g_enter(void)
 {
@@ -1491,7 +1513,13 @@ static void g_enter(void)
     en_fx(0);
     ui.g_was = en_playing;
     ui.groove = 1;
+    if (once == 1) {                             /* (0.10.3) the octaves: Keys up one, Bass down one */
+        once = 2;
+        ui.goct[EN_GL_KEYS] = 1;
+        ui.goct[EN_GL_BASS] = -1;
+    }
     ui.glane = EN_GL_DRUMS;
+    g_knobs();
     ui.gmap = 1;
     ui.g_last = -1;
     en_gquant(ui.gq);
@@ -1502,6 +1530,7 @@ static void g_enter(void)
 }
 static void g_leave(void)
 {
+    g_keys_off();
     ui.groove = 0;
     ui.fx_held = ui.fx_latch = 0;
     ui.fx_back = 0;
@@ -1669,6 +1698,19 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             if (down)
                 say("SAVE", "COMING IN A LATER BUILD");
             break;
+        case B_OCTDN: case B_OCTUP:              /* (0.10.3) the lane an octave */
+            if (down && lane != EN_GL_DRUMS) {
+                char t[4];
+                int o = ui.goct[lane] + (i == B_OCTUP ? 1 : -1);
+                o = o < -3 ? -3 : o > 3 ? 3 : o;
+                g_keys_off();
+                ui.goct[lane] = (int8_t)o;
+                t[0] = o < 0 ? '-' : '+';
+                t[1] = (char)('0' + (o < 0 ? -o : o));
+                t[2] = 0;
+                say("OCTAVE", t);
+            }
+            break;
         default:
             break;
         }
@@ -1704,8 +1746,13 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 ui.key_held &= ~m;
             continue;
         }
-        if (!(keys & m))
+        if (!(keys & m)) {                       /* (0.10.3) a release: the note it played */
+            if (ui.gkey[i]) {
+                en_gnote(lane, ui.gkey[i] - 1, 0, 0);
+                ui.gkey[i] = 0;
+            }
             continue;
+        }
         if (sel) {                               /* SEL held: StoryBox's mutes */
             const int ml = i == 13 ? 0 : i == 15 ? 1 : i == 17 ? 2 : i == 20 ? 3 : -1;
             if (ml >= 0) {
@@ -1717,8 +1764,11 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
         if (lane == EN_GL_DRUMS) {
             ui.g_last = G_DRUM[i];
             en_gnote(lane, G_DRUM[i], key_black((int)i) ? 48 : 105, 1);
-        } else {
-            say(G_LANE[lane], "COMING IN THE NEXT BUILD");
+        } else {                                 /* (0.10.3) a note: F3 up, the lane's octave */
+            int n = 53 + (int)i + 12 * ui.goct[lane];
+            n = n < 12 ? 12 : n > 120 ? 120 : n;
+            ui.gkey[i] = (uint8_t)(n + 1);
+            en_gnote(lane, n, 100, 1);
         }
     }
     for (i = 0; i < 4; i++)
@@ -1744,8 +1794,12 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
     if ((e = enc_in(EN_PRESET)) != 0) {          /* PRESETS: the lane */
         int l = ui.glane + (e > 0 ? 1 : -1);
         l = l < 0 ? 0 : l > 3 ? 3 : l;
-        ui.glane = (uint8_t)l;
-        say(G_LANE[l], l == EN_GL_DRUMS ? "THE KEYS PLAY IT" : "COMING IN THE NEXT BUILD");
+        if (l != ui.glane) {
+            g_keys_off();
+            ui.glane = (uint8_t)l;
+            g_knobs();
+        }
+        say(G_LANE[l], "THE KEYS PLAY IT");
     }
     if (btn || keys || ch || kc)
         ui.act_t = now;
@@ -3212,7 +3266,7 @@ static void g_lane_row(int l, int32_t y, int32_t h)
     if (rec || pend)
         cv_round(0, y, 240, h, 5, rec ? K_ALERT : K_ACC), cv_round(1, y + 1, 238, h - 2, 4, sel ? K_PANEL : K_BG);
     cv_text(5, y + 2, &FONT_XS, G_LANE[l], dim);
-    cv_text(5, y + h - 14, &FONT_XS, l != EN_GL_DRUMS ? "SOON" : st == EN_GS_ARM ? "ARMED" : st == EN_GS_REC ? "REC" : st == EN_GS_DUB ? "DUB" :
+    cv_text(5, y + h - 14, &FONT_XS, st == EN_GS_ARM ? "ARMED" : st == EN_GS_REC ? "REC" : st == EN_GS_DUB ? "DUB" :
                                      pend ? (out ? "IN" : "OUT") : out ? "OUT" : "", rec ? K_ALERT : pend ? K_ACC : K_DIM);
     cv_rect(x0, by, w, bh, K_BG);
     if (len <= 0 || st == EN_GS_EMPTY || st == EN_GS_ARM) {
@@ -3226,7 +3280,14 @@ static void g_lane_row(int l, int32_t y, int32_t h)
         cv_rect(x0 + b * w / beats, by, 1, bh, b % 4 == 0 ? K_LINE : mix(K_BG, K_LINE, 7));
     {
         const int base = en_g_base[l] && st != EN_GS_REC ? en_g_base[l] : len, reps = len / (base > 0 ? base : len);
-        int r;
+        int r, lo = 127, hi = 0;
+        for (i = 0; i < n; i++)                  /* (0.10.3) the notes' span, for their heights */
+            if (ev[i].hid != 1) {
+                lo = ev[i].note < lo ? ev[i].note : lo;
+                hi = ev[i].note > hi ? ev[i].note : hi;
+            }
+        if (hi - lo < 12)
+            lo = (lo + hi) / 2 - 6, hi = lo + 12;
         for (r = 0; r < (reps > 0 ? reps : 1); r++)
             for (i = 0; i < n; i++) {
                 int32_t x, yy;
@@ -3234,8 +3295,17 @@ static void g_lane_row(int l, int32_t y, int32_t h)
                 if (ev[i].hid == 1 || (int)ev[i].t + r * base >= len)
                     continue;
                 x = x0 + ((int32_t)ev[i].t + r * base) * w / len;
-                yy = l == EN_GL_DRUMS ? (id >= 2 && id <= 5 ? by + 2 : id == 0 ? by + bh - 5 : by + bh / 2 - 2) : by + bh / 2 - 2;
-                cv_rect(x, yy - 1, 3, 4, out ? K_LINE : r ? mix(col, K_BG, 7) : col);
+                yy = l == EN_GL_DRUMS ? (id >= 2 && id <= 5 ? by + 2 : id == 0 ? by + bh - 5 : by + bh / 2 - 2)
+                                      : by + bh - 4 - (id - lo) * (bh - 6) / (hi - lo > 0 ? hi - lo : 1);
+                {
+                    const int du = ev[i].dur && ev[i].dur != 0xFFFFu ? ev[i].dur : 0;
+                    int32_t wd = l == EN_GL_DRUMS || l == EN_GL_KEYS ? 3 : du * w / (len > 0 ? len : 1);
+                    if (wd < 3)
+                        wd = 3;
+                    if (x + wd > x0 + w)
+                        wd = x0 + w - x;
+                    cv_rect(x, yy - 1, wd, l == EN_GL_CHORDS ? 5 : 3, out ? K_LINE : r ? mix(col, K_BG, 7) : col);
+                }
             }
     }
     cv_rect(x0 + (int32_t)en_g_pos[l] * w / len, by - 2, 2, bh + 4, rec ? K_ALERT : out ? K_LINE : K_TEXT);

@@ -55,6 +55,31 @@ expect gnotes 6
 tap EDIT
 wait 300
 shot groove_undo.png
+# (0.10.3) PRESETS down one: Bass. Length 4, REC, two held notes; it closes itself on the drums' bar
+turn PRESET -1
+wait 200
+said BASS THE KEYS PLAY IT
+spin K2 4
+wait 200
+tap REC
+wait 300
+key 0 down
+wait 700
+key 0 up
+wait 300
+key 7 down
+wait 400
+key 7 up
+wait 2600
+expect bstate 1
+expect bnotes 2
+shot groove_bass.png
+tap HOME
+wait 300
+shot groove_lanes2.png
+tap HOME
+turn PRESET 1
+wait 200
 press SEL
 wait 50
 key 20 down

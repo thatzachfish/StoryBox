@@ -19,6 +19,10 @@ int app_expect(const char *what, int *got)
         g = en_g_n[EN_GL_DRUMS];
     else if (!strcmp(what, "gbeats"))            /* its length, beats */
         g = en_g_len[EN_GL_DRUMS] / EN_GPPQ;
+    else if (!strcmp(what, "bstate"))            /* (0.10.3) the Bass lane's state, its notes */
+        g = en_g_state[EN_GL_BASS];
+    else if (!strcmp(what, "bnotes"))
+        g = en_g_n[EN_GL_BASS];
     else if (!strcmp(what, "gmute"))             /* it is out */
         g = en_g_mute[EN_GL_DRUMS];
     else if (!strcmp(what, "groove"))            /* Groove on */

@@ -19,9 +19,13 @@ static int fails;
         }                                                                                                          \
     } while (0)
 
-static uint32_t midi_count, drum_hits, drum_note[128];
+static uint32_t midi_count, drum_hits, drum_note[128], bass_on, bass_off;
 void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 {
+    if (st == 0x92u && d2 > 0u)                  /* (0.10.3) the bass's notes */
+        bass_on++;
+    if (st == 0x82u || (st == 0x92u && d2 == 0u))
+        bass_off++;
     if (st == 0x99u && d2 > 0u) {                /* (0.10) the drums' hits, for Groove's tests */
         drum_hits++;
         drum_note[d1 & 127u]++;
@@ -422,6 +426,60 @@ int main(void)
             CHECK(ne == 2 && e[0].t % 24 == 0 && e[1].t % 24 == 0, "Groove: a Length set: on the sixteenths (%d)", ne == 2 ? e[1].t : -1);
         }
         en_grec(EN_GL_BASS, EN_GCLEAR);
+        run_n(B / 4u);
+        en_grec(EN_GL_BASS, EN_GREC);            /* (0.10.3) the Bass lane held: two notes, a beat and a half-beat */
+        run_n(B / 2u);
+        en_gnote(EN_GL_BASS, 41, 100, 1);
+        run_n(B);
+        en_gnote(EN_GL_BASS, 41, 0, 0);
+        run_n(B);
+        en_gnote(EN_GL_BASS, 45, 100, 1);
+        run_n(B / 2u);
+        en_gnote(EN_GL_BASS, 45, 0, 0);
+        run_n(2u * B);
+        {
+            int ne;
+            const en_gev_t *e = en_gevents(EN_GL_BASS, &ne);
+            CHECK(ne == 2 && e[0].dur >= 80 && e[0].dur <= 112 && e[1].dur >= 36 && e[1].dur <= 60,
+                  "Groove: the bass's notes, held a beat and a half (%d: %d %d)", ne, ne ? e[0].dur : -1, ne > 1 ? e[1].dur : -1);
+        }
+        bass_on = bass_off = 0;
+        run_n(4u * B);
+        CHECK(bass_on == 2 && bass_off >= 2, "Groove: the bass played back, struck and let go (%u on, %u off)", bass_on, bass_off);
+        en_grec(EN_GL_BASS, EN_GCLEAR);
+        en_glen(EN_GL_CHORDS, 4);                /* (0.10.3) Chords and Keys: they sound, no NaN */
+        en_grec(EN_GL_CHORDS, EN_GREC);
+        en_glen(EN_GL_KEYS, 4);
+        en_grec(EN_GL_KEYS, EN_GREC);
+        run_n(B / 2u);
+        en_gnote(EN_GL_CHORDS, 60, 100, 1);
+        en_gnote(EN_GL_KEYS, 72, 100, 1);
+        run_n(B);
+        en_gnote(EN_GL_KEYS, 72, 0, 0);
+        run_n(B);
+        en_gnote(EN_GL_CHORDS, 60, 0, 0);
+        run_n(2u * B + B / 2u);
+        CHECK(en_g_state[EN_GL_CHORDS] == EN_GS_PLAY && en_g_n[EN_GL_CHORDS] == 1, "Groove: a chord looped (%d, %d)", en_g_state[EN_GL_CHORDS], en_g_n[EN_GL_CHORDS]);
+        CHECK(en_g_state[EN_GL_KEYS] == EN_GS_PLAY && en_g_n[EN_GL_KEYS] == 1, "Groove: a key looped (%d, %d)", en_g_state[EN_GL_KEYS], en_g_n[EN_GL_KEYS]);
+        {
+            float pk = 0.0f;
+            int bad = 0;
+            uint32_t n = 4u * B;
+            while (n) {
+                uint32_t k = n > 256u ? 256u : n, j;
+                en_render(gbuf, k, 2048);
+                for (j = 0; j < 2u * k; j++) {
+                    float a = fabsf((float)gbuf[j]);
+                    if (a != a)
+                        bad = 1;
+                    pk = a > pk ? a : pk;
+                }
+                n -= k;
+            }
+            CHECK(!bad && pk > 1000.0f, "Groove: chords and keys heard (%f)", (double)pk);
+        }
+        en_grec(EN_GL_CHORDS, EN_GCLEAR);
+        en_grec(EN_GL_KEYS, EN_GCLEAR);
         en_grec(EN_GL_DRUMS, EN_GCLEAR);
         en_set(P_TEMPO, 120);
         run_n(B / 4u);

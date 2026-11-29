@@ -2515,6 +2515,8 @@ static uint32_t g_pul;                           /* the clock's pulses since PLA
 static int32_t g_done = -1;                      /* the last tick fired */
 static uint8_t g_q = 1;
 static struct { int8_t lane, note; uint8_t vel; int32_t wait; } gq[16];   /* swung notes waiting (lane + 1; 0 free) */
+static struct { int8_t lane, note; int32_t due; } goffq[24];   /* (0.10.3) releases due (lane + 1; 0 free), at a tick */
+#define GDUR_HELD 0xFFFFu                        /* (a note still held as it was recorded) */
 
 const en_gev_t *en_gevents(int lane, int *n)
 {
@@ -2547,11 +2549,77 @@ static void gdrum(int id, float v)               /* a Drums-lane sound */
     default: agogo_fire(1, v); break;
     }
 }
+static void horn_hit(float vel, float len, int off, int fall);
+static void horn_cut(void);
+/* (0.10.3) the Chords lane: a key, its scale degree's chord (the key snapped down to the scale); the pad's voices
+ * take it now and hold it while a chord is held (no breathing), the horns stab it and are cut when it's let go */
+static int g_chords_held;
+static void g_chord_on(int note, float vel)
+{
+    const int rel = ((note - par[P_ROOT]) % 12 + 12) % 12;
+    int d = 0, i;
+    for (i = 0; i < nsteps; i++)
+        if (steps[i] <= rel)
+            d = i;
+    chord_x = 0;
+    deg = d;
+    pad_retarget();
+    for (i = 0; i < EN_NPAD; i++) {              /* the voices on it now, not at their next breath */
+        pad[i].note = pad[i].target;
+        pad[i].hand = 0;
+        pad[i].hf = 1.0f;
+    }
+    g_chords_held++;
+    pad_gate = 0.6f + 0.4f * vel;
+    if (par[P_PADTONE] == 4)
+        horn_hit(vel, 64.0f, 0, 0);              /* (held: cut at its release) */
+}
+static void g_chord_off(void)
+{
+    int k;
+    if (g_chords_held > 0)
+        g_chords_held--;
+    (void)k;
+    if (!g_chords_held) {
+        pad_gate = 0.0f;
+        horn_cut();
+    }
+}
+static void g_bass_on(int note, float vel)       /* (0.10.3) the Bass lane: the bass on this note, struck */
+{
+    bass.target = (float)note;
+    if (bass.amp < 1e-3f)
+        bass.note = (float)note;
+    bass.pluck = 1.0f;
+    bass.thump = fm_maxf(bass.thump, 0.55f + 0.45f * vel);
+    bass.tk = 1.0f;
+    bass.rest = 0;
+    if (bass.midi_note)
+        midi(0x82, bass.midi_note, 0);
+    bass.midi_note = (uint8_t)note;
+    midi(0x92, (uint32_t)note, (uint32_t)(40.0f + 80.0f * vel));
+}
 static void g_sound(int lane, int note, int vel)  /* a lane's note, heard */
 {
+    const float v = (float)vel * (1.0f / 127.0f);
     if (lane == EN_GL_DRUMS)
-        gdrum(note, (float)vel * (1.0f / 127.0f));
+        gdrum(note, v);
+    else if (lane == EN_GL_KEYS)
+        bell_voice(1, note, 0.25f + 0.65f * v, 0);
+    else if (lane == EN_GL_BASS)
+        g_bass_on(note, v);
+    else
+        g_chord_on(note, v);
     en_g_glow[lane] = 1.0f;
+}
+static void g_sound_off(int lane, int note)      /* (0.10.3) its release (the bass, the chords; the rest ring out) */
+{
+    if (lane == EN_GL_BASS && bass.midi_note == note) {
+        bass.rest = 1;
+        midi(0x82, (uint32_t)note, 0);
+        bass.midi_note = 0;
+    } else if (lane == EN_GL_CHORDS)
+        g_chord_off();
 }
 static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or after tick t */
 {
@@ -2641,6 +2709,8 @@ static void g_free_close(int l)
                 t += (q - t) / 2;
             t %= len;
             e[i].t = (uint16_t)t;
+            if (e[i].dur && e[i].dur != GDUR_HELD)   /* (0.10.3) its length too */
+                e[i].dur = (uint16_t)fm_maxf((float)e[i].dur * (float)len / fm_maxf(d, 1.0f), 6.0f);
         }
     }
     L->free = 0;
@@ -2659,7 +2729,7 @@ static void g_record(int l, int note, int vel)   /* a note played while the lane
         if (L->n >= GCAP[l])
             return;
         e[L->n].t = (uint16_t)(ms > 65000u ? 65000u : ms);
-        e[L->n].dur = 0;
+        e[L->n].dur = l == EN_GL_DRUMS ? 0 : GDUR_HELD;
         e[L->n].note = (uint8_t)note;
         e[L->n].vel = (uint8_t)vel;
         e[L->n].pass = L->pass;
@@ -2694,7 +2764,7 @@ static void g_record(int l, int note, int vel)   /* a note played while the lane
             e[j] = e[j - 1];
     }
     e[i].t = (uint16_t)t;
-    e[i].dur = 0;
+    e[i].dur = l == EN_GL_DRUMS ? 0 : GDUR_HELD;
     e[i].note = (uint8_t)note;
     e[i].vel = (uint8_t)vel;
     e[i].pass = L->pass;
@@ -2703,10 +2773,36 @@ static void g_record(int l, int note, int vel)   /* a note played while the lane
     L->n++;
     en_g_n[l] = L->n;
 }
+static void g_release(int l, int note)          /* (0.10.3) a recorded note let go: how long it was held */
+{
+    glane_t *L = &gl[l];
+    en_gev_t *e = &gev[GOFF[l]];
+    int i;
+    for (i = L->n - 1; i >= 0; i--)
+        if (e[i].note == note && e[i].dur == GDUR_HELD && e[i].pass == L->pass) {
+            int32_t d;
+            if (L->free)
+                d = (int32_t)((g_samp - L->s0) / (uint32_t)(EN_SR / 1000.0f)) - (int32_t)e[i].t;   /* (ms, for now) */
+            else {
+                const int32_t len = L->len ? L->len : 64 * EN_GPPQ;
+                d = ((g_now() - L->origin) % len + len) % len - (int32_t)e[i].t;
+                if (d < 0)
+                    d += len;
+            }
+            e[i].dur = (uint16_t)(d < 6 ? 6 : d > 60000 ? 60000 : d);
+            return;
+        }
+}
 static void g_note(int l, int note, int vel, int on)
 {
-    if (!on)
-        return;                                  /* (the Drums lane: hits only) */
+    if (!on) {                                   /* (0.10.3) a release: heard; recorded, if its note was */
+        if (l != EN_GL_DRUMS) {
+            g_sound_off(l, note);
+            if (gl[l].state == EN_GS_REC || gl[l].state == EN_GS_DUB || gl[l].state == EN_GS_PLAY)
+                g_release(l, note);
+        }
+        return;
+    }
     g_sound(l, note, vel);
     if (gl[l].state == EN_GS_ARM) {              /* (0.10.1, Zach) armed: the first note starts it, from its nearest beat */
         int k, any = 0;
@@ -2819,8 +2915,21 @@ static void g_wait_step(int32_t k)
             }
         }
 }
+static void g_off_at(int l, int note, int32_t due)
+{
+    int i;
+    for (i = 0; i < 24; i++)
+        if (goffq[i].lane == 0) {
+            goffq[i].lane = (int8_t)(l + 1);
+            goffq[i].note = (int8_t)note;
+            goffq[i].due = due;
+            return;
+        }
+}
 static void g_fire(int l, const en_gev_t *ev, int32_t at)
 {
+    if (l != EN_GL_DRUMS && ev->dur && ev->dur != GDUR_HELD)   /* (0.10.3) its release, when it was let go */
+        g_off_at(l, ev->note, at + ev->dur);
     const int32_t off = at % (EN_GPPQ / 2);      /* an off-sixteenth (on it, or within a little): swung */
     if (swing > 0.001f && off >= EN_GPPQ / 4 - 3 && off <= EN_GPPQ / 4 + 3) {
         int i;
@@ -2842,6 +2951,14 @@ static void g_run(void)                          /* each chunk: the ticks just b
     if (!en_g_on || !en_playing)
         return;
     for (T = g_done + 1; T <= g_now(); T++) {
+        {
+            int i;
+            for (i = 0; i < 24; i++)             /* (0.10.3) releases due */
+                if (goffq[i].lane && goffq[i].due <= T) {
+                    g_sound_off(goffq[i].lane - 1, goffq[i].note);
+                    goffq[i].lane = 0;
+                }
+        }
         if (T % (en_bar_len * (EN_GPPQ / 4)) == 0)   /* the bar: outs and ins land */
             for (l = 0; l < EN_GL; l++)
                 if (gl[l].pend) {
@@ -2912,10 +3029,16 @@ static void g_set(int on)
     notes_off();
     for (i = 0; i < 16; i++)
         gq[i].lane = 0;
+    for (i = 0; i < 24; i++)
+        goffq[i].lane = 0;
+    g_chords_held = 0;
     en_g_on = (uint8_t)on;
     if (on) {
         play_start(1);
         en_playing = 1;
+    } else if (en_playing) {                     /* (0.10.3) back to the story: its pad and bass again */
+        pad_gate = 1.0f;
+        bass.rest = 0;
     }
 }
 
@@ -2966,7 +3089,14 @@ static void play_start(int from_top)
         }
     if (bass.amp < 1e-4f)
         bass.note = bass.target;
-    midi(0x92, bass.midi_note, 80);
+    if (en_g_on) {                               /* (0.10.3) Groove: the pad and the bass wait for their lanes */
+        pad_gate = 0.0f;
+        bass.rest = 1;
+        g_chords_held = 0;
+        for (i = 0; i < 24; i++)
+            goffq[i].lane = 0;
+    } else
+        midi(0x92, bass.midi_note, 80);
     if (!en_ext)
         midi(from_top ? 0xFA : 0xFB, 0, 0);
 }
@@ -3194,6 +3324,13 @@ static const hnote_t HRIFF[8][8] = {
     {HF(3, 2, 75, 0), HF(10, 1, 60, 0), HF(11, 4, 85, 0), HF(26, 1, 60, 0), HF(27, 5, 85, 1)},   /* late, laid back */
     {HF(0, 1, 85, 0), HF(3, 1, 60, 0), HF(6, 1, 70, 0), HF(10, 2, 80, 0), HF(16, 1, 85, 0), HF(19, 1, 60, 0), HF(22, 1, 70, 0), HF(26, 4, 80, 1)},   /* busy */
 };
+static void horn_cut(void)                       /* (0.10.3) Groove's chord let go: the section stops blowing */
+{
+    int k;
+    for (k = 0; k < NHORN; k++)
+        if (horn[k].on && horn[k].len > horn[k].t)
+            horn[k].len = horn[k].t;
+}
 static void horn_step(void)                     /* each sixteenth, while Horns is the pad's sound */
 {
     int p, k;
@@ -3305,7 +3442,7 @@ static void render_pad(uint32_t n)
         pad_bed_g = bed;
     }
     const float g = pad_vol * 0.5f * mg[0] * pad_bed_g;
-    pad_gain += (pad_gate - pad_gain) * fm_minf((float)n / ((pad_gate > 0.0f ? 2.0f : 5.0f) * EN_SR), 1.0f);
+    pad_gain += (pad_gate - pad_gain) * fm_minf((float)n / ((en_g_on ? (pad_gate > 0.0f ? 0.04f : 0.35f) : pad_gate > 0.0f ? 2.0f : 5.0f) * EN_SR), 1.0f);
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
         float p0 = v->ph[0], p1 = v->ph[1], amp = v->amp, s0 = v->ic[0], s1 = v->ic[1], s2 = v->ic[2], s3 = v->ic[3],
@@ -3323,8 +3460,8 @@ static void render_pad(uint32_t n)
             if (!(j & 31u)) {
                 float br;
                 pad_coefs(v, i);
-                br = breath(v->t);
-                tgt = br * v->peak * pad_gain * v->hf;
+                br = en_g_on ? 0.85f : breath(v->t);   /* (0.10.3) Groove: held, not breathing */
+                tgt = br * (en_g_on ? 1.0f : v->peak) * pad_gain * v->hf;
                 /* the Rhodes blooms: more overtones as the breath swells (index in turns) */
                 idx = (0.04f + 0.1f * bright * 0.01f + 0.1f * br) * (1.0f + 0.4f * arcm);
             }
@@ -3509,12 +3646,13 @@ static void render_acid(uint32_t n)
 static void render_bass(uint32_t n)
 {
     uint32_t j;
-    if (par[P_BSOUND] == 4) {                    /* (0.8.14) Acid */
+    if (par[P_BSOUND] == 4 && !en_g_on) {        /* (0.8.14) Acid (Groove: the Synth) */
         render_acid(n);
         return;
     }
     const float g = bass_vol * 0.42f * mg[2], tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
-                rate = tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
+                rate = en_g_on ? (tgt > 0.0f ? 1.0f / (0.004f * EN_SR) : 1.0f / (0.06f * EN_SR))   /* (0.10.3) Groove: played */
+                               : tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
     float ph = bass.ph, amp = bass.amp, inc;
     if (amp < 1e-5f && !en_playing) {
         bass.amp = 0.0f;
@@ -3526,7 +3664,7 @@ static void render_bass(uint32_t n)
     {   /* StoryBox 0.5: its sound. Round: the fundamental, its sub-octave, a touch of the octave; Upright: plucked
          * (each new note), woody, settling to a quarter; Synth: a soft saw (FM), filtered; Sub: an octave
          * below, warmed so it is heard */
-        const int bs = par[P_BSOUND];
+        const int bs = par[P_BSOUND] == 4 ? 2 : par[P_BSOUND];   /* (Acid, in Groove: the Synth) */
         const float pdec = fm_expf(-(float)n / (0.7f * EN_SR)), thk_d = fm_expf(-6.9f / (0.03f * EN_SR)),
                     thm_d = fm_expf(-6.9f / (0.8f * EN_SR));   /* (Thump's ring) */
         float pl = bass.pluck;
@@ -5816,8 +5954,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
                 t = 0.0f;
             if (ds && l != 3)                    /* (0.8.13) the drum solo: only the drums */
                 t = 0.0f;
-            if (en_g_on && l != 3)               /* (0.10) Groove: so far, the Drums lane only */
-                t = 0.0f;
+
             mg[l] += (t - mg[l]) * k;
         }
     }
