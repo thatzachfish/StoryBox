@@ -171,7 +171,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 enum { EN_GL_CHORDS, EN_GL_KEYS, EN_GL_BASS, EN_GL_DRUMS };
 #define EN_GPPQ 96
 enum { EN_GREC, EN_GCLEAR, EN_GUNDO, EN_GREDO };   /* en_grec's commands: REC (start, close, overdub, stop) ... */
-enum { EN_GS_EMPTY, EN_GS_PLAY, EN_GS_REC, EN_GS_DUB };
+enum { EN_GS_EMPTY, EN_GS_PLAY, EN_GS_REC, EN_GS_DUB, EN_GS_ARM };   /* (0.10.1: armed, waiting for the first note) */
 typedef struct { uint16_t t, dur; uint8_t note, vel, pass, hid; } en_gev_t;   /* hid: 1 undone, 2 just played */
 #define EN_GDRUMS 11                           /* the Drums lane's sounds: kick, snare, hat, open hat, shaker, ride,
                                                 * toms low / mid / high, bell low / high */

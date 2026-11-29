@@ -332,6 +332,7 @@ int main(void)
         run_n(B - B / 4u - 300u);                /* just before beat 1 */
         en_grec(EN_GL_DRUMS, EN_GREC);
         run_n(300u);
+        CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_ARM, "Groove: armed, waiting for the first note");
         for (i = 0; i < 4; i++) {                /* kick, snare, kick, snare: on each beat, a hair late */
             run_n(200u);
             en_gnote(EN_GL_DRUMS, i & 1, 100, 1);
@@ -386,6 +387,21 @@ int main(void)
         en_grec(EN_GL_DRUMS, EN_GCLEAR);
         run_n(B / 4u);
         CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_EMPTY && en_g_n[EN_GL_DRUMS] == 0, "Groove: cleared");
+        en_gquant(1);                            /* (0.10.1) Light, with a Length set: tight */
+        en_glen(EN_GL_DRUMS, 4);
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(B / 2u);
+        en_gnote(EN_GL_DRUMS, 0, 100, 1);
+        run_n(B + B / 5u);                       /* a fifth of a beat late */
+        en_gnote(EN_GL_DRUMS, 1, 100, 1);
+        run_n(B / 4u);
+        {
+            int ne;
+            const en_gev_t *e = en_gevents(EN_GL_DRUMS, &ne);
+            CHECK(ne == 2 && e[0].t % 24 == 0 && e[1].t % 24 == 0, "Groove: a Length set: on the sixteenths (%d)", ne == 2 ? e[1].t : -1);
+        }
+        en_grec(EN_GL_DRUMS, EN_GCLEAR);
+        run_n(B / 4u);
         en_groove(0);
         run_n(B);
     }

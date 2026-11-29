@@ -1625,8 +1625,9 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 en_grec(lane, EN_GREC);
                 if (!en_playing)
                     en_play(1);
-                say(G_LANE[lane], st == EN_GS_EMPTY ? (ui.glen[lane] ? "REC: PLAY" : "REC: PLAY, THEN REC")
-                                  : st == EN_GS_REC ? "LOOPING" : st == EN_GS_PLAY ? "OVERDUB" : "PLAYING");
+                say(G_LANE[lane], st == EN_GS_EMPTY ? (ui.glen[lane] ? "ARMED: PLAY" : "ARMED: PLAY, THEN REC")
+                                  : st == EN_GS_ARM ? "NOT ARMED" : st == EN_GS_REC ? "LOOPING"
+                                  : st == EN_GS_PLAY ? "OVERDUB" : "PLAYING");
             }
             break;
         case B_EDIT:                             /* tap: undo the last pass; held: redo */
@@ -2236,8 +2237,9 @@ static void draw_bar(void)
     cv_begin(240, BAR_H, K_BG);
     cv_rect(0, 0, 240, 1, K_LINE);
     if (ui.pick || (ui.groove && ui.view < V_REV)) {   /* (0.10) the modes; Groove: its lane, and the way about */
-        const int rec = !ui.pick && (en_g_state[ui.glane & 3] == EN_GS_REC || en_g_state[ui.glane & 3] == EN_GS_DUB);
-        const char *box = ui.pick ? "MODES" : rec ? "REC" : "GROOVE";
+        const int rec = !ui.pick && (en_g_state[ui.glane & 3] == EN_GS_REC || en_g_state[ui.glane & 3] == EN_GS_DUB ||
+                                     en_g_state[ui.glane & 3] == EN_GS_ARM);
+        const char *box = ui.pick ? "MODES" : en_g_state[ui.glane & 3] == EN_GS_ARM ? "ARMED" : rec ? "REC" : "GROOVE";
         const uint16_t bc = ui.pick ? K_ACC : rec ? K_ALERT : K_PAD;
         const int32_t bw = text_w(&FONT_XS, box) + 12;
         cv_round(236 - bw, 3, bw, 16, 4, bc);
@@ -3157,7 +3159,8 @@ static void draw_ctrl(void)
  * waits for the bar. With the Drums picked (HOME: the lanes) their keys below, the ones down lit */
 static void g_lane_row(int l, int32_t y, int32_t h)
 {
-    const int sel = l == ui.glane, st = en_g_state[l], out = en_g_mute[l], pend = en_g_pend[l], rec = st == EN_GS_REC || st == EN_GS_DUB;
+    const int sel = l == ui.glane, st = en_g_state[l], out = en_g_mute[l], pend = en_g_pend[l],
+              rec = st == EN_GS_REC || st == EN_GS_DUB || (st == EN_GS_ARM && (plat_ms() / 300u & 1u));   /* (armed: blinking) */
     const uint16_t col = g_col(l), dim = out ? K_LINE : col;
     const int32_t x0 = 54, w = 148, by = y + 4, bh = h - 8;
     int len = st == EN_GS_REC ? (en_g_pos[l] / EN_GPPQ + 1 > 4 ? en_g_pos[l] / EN_GPPQ + 1 : 4) * EN_GPPQ : en_g_len[l];
@@ -3169,11 +3172,11 @@ static void g_lane_row(int l, int32_t y, int32_t h)
     if (rec || pend)
         cv_round(0, y, 240, h, 5, rec ? K_ALERT : K_ACC), cv_round(1, y + 1, 238, h - 2, 4, sel ? K_PANEL : K_BG);
     cv_text(5, y + 2, &FONT_XS, G_LANE[l], dim);
-    cv_text(5, y + h - 14, &FONT_XS, l != EN_GL_DRUMS ? "SOON" : st == EN_GS_REC ? "REC" : st == EN_GS_DUB ? "DUB" :
+    cv_text(5, y + h - 14, &FONT_XS, l != EN_GL_DRUMS ? "SOON" : st == EN_GS_ARM ? "ARMED" : st == EN_GS_REC ? "REC" : st == EN_GS_DUB ? "DUB" :
                                      pend ? (out ? "IN" : "OUT") : out ? "OUT" : "", rec ? K_ALERT : pend ? K_ACC : K_DIM);
     cv_rect(x0, by, w, bh, K_BG);
-    if (len <= 0 || st == EN_GS_EMPTY) {
-        cv_rect(x0, by + bh / 2, w, 1, K_LINE);
+    if (len <= 0 || st == EN_GS_EMPTY || st == EN_GS_ARM) {
+        cv_rect(x0, by + bh / 2, w, 1, st == EN_GS_ARM ? K_ALERT : K_LINE);
         cv_text(206, y + h / 2 - 6, &FONT_XS, "-", K_DIM);
         return;
     }
@@ -3664,6 +3667,7 @@ static void draw_main(void)
     case 15: {                                   /* (0.10) Groove */
         int l;
         h = hash(hash(h, en_g_tick / 6u), ui.keys | (uint32_t)ui.glane << 27 | (uint32_t)ui.gmap << 29);
+        h = hash(h, plat_ms() / 300u & 1u);       /* (0.10.1: armed, blinking) */
         for (l = 0; l < EN_GL; l++)
             h = hash(h, (uint32_t)en_g_state[l] | (uint32_t)en_g_mute[l] << 3 | (uint32_t)en_g_pend[l] << 4 |
                             (uint32_t)en_g_n[l] << 5 | (uint32_t)en_g_len[l] << 16 | (uint32_t)(en_g_glow[l] > 0.5f) << 31);
@@ -3815,7 +3819,7 @@ static void leds(void)
         if (ui.groove) {
             if (en_playing)
                 b |= play;
-            if (st == EN_GS_REC || st == EN_GS_DUB)
+            if (st == EN_GS_REC || st == EN_GS_DUB || (st == EN_GS_ARM && (plat_ms() / 300u & 1u)))   /* (armed: blinking) */
                 b |= 1u << B_REC;
             b |= ui.btn & ~play;
             for (i = 0; i < EN_NFX; i++)

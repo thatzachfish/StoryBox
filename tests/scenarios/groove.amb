@@ -1,4 +1,4 @@
-# (0.10) Groove: GLO twice, the modes; G: Groove (the story rests); the Drums lane: Length 4, REC, four hits, it
+# (0.10) Groove: GLO twice, the modes; G: Groove (the story rests); the Drums lane: Length 4, REC (armed), four hits, it
 # closes itself and plays; an overdub, undone; SEL held + C#5: out on the bar; REC held: cleared; GLO twice, F: back
 wait 300
 listen
@@ -17,7 +17,10 @@ expect groove 1
 spin K2 4
 wait 200
 tap REC
-wait 100
+wait 1500
+# (0.10.1) armed: nothing until the first note
+expect gstate 4
+expect gnotes 0
 tapkey 0
 wait 600
 tapkey 2

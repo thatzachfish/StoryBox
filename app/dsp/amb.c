@@ -2611,10 +2611,13 @@ static void g_record(int l, int note, int vel)   /* a note played while the lane
         t = 0;
     raw = t;
     q = (t + EN_GPPQ / 8) / (EN_GPPQ / 4) * (EN_GPPQ / 4);   /* the nearest sixteenth */
-    if (g_q == 2)
-        t = q;
-    else if (g_q == 1)
-        t += (q - t) / 2;
+    {
+        const int qs = g_q + (L->want ? 1 : 0);  /* (0.10.1, Zach) a Length set: a step tighter (Off: Light, Light: Tight) */
+        if (qs >= 2)
+            t = q;
+        else if (qs == 1)
+            t += (q - t) / 2;
+    }
     if (L->state == EN_GS_DUB && t >= (int32_t)L->len)
         t -= L->len;
     if (L->n >= GCAP[l])
@@ -2640,6 +2643,11 @@ static void g_note(int l, int note, int vel, int on)
     if (!on)
         return;                                  /* (the Drums lane: hits only) */
     g_sound(l, note, vel);
+    if (gl[l].state == EN_GS_ARM) {              /* (0.10.1, Zach) armed: the first note starts it, from its nearest beat */
+        gl[l].origin = (g_now() + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ;
+        gl[l].state = EN_GS_REC;
+        g_pub(l);
+    }
     if (gl[l].state == EN_GS_REC || gl[l].state == EN_GS_DUB)
         g_record(l, note, vel);
 }
@@ -2650,13 +2658,14 @@ static void g_rec(int l, int cmd)
     int i, p;
     switch (cmd) {
     case EN_GREC:
-        if (L->state == EN_GS_EMPTY) {           /* the first pass: from the nearest beat */
+        if (L->state == EN_GS_EMPTY) {           /* the first pass: armed, waiting for the first note (0.10.1) */
             if (!en_playing)
                 play_start(1), en_playing = 1;
             L->n = 0;
             L->pass = 1;
-            L->origin = (g_now() + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ;
-            L->state = EN_GS_REC;
+            L->state = EN_GS_ARM;
+        } else if (L->state == EN_GS_ARM) {      /* armed, no note yet: not after all */
+            L->state = EN_GS_EMPTY;
         } else if (L->state == EN_GS_REC) {      /* closed, on the nearest beat */
             int32_t d = g_now() - L->origin;
             g_close(l, (int)((d + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ));
