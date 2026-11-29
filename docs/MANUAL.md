@@ -423,6 +423,9 @@ the Drums lane plays**; the other three come next.
 | ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
 | GLO twice | The modes (F: back to StoryBox) |
 
+A small circle at the top right, beside the battery, blinks on each beat (yellow on the bar's first): the metronome
+(0.10.1). REC acts the moment it is pressed (0.10.1); held 0.8 s it clears.
+
 The loops stay while the FM-1 is on, through trips to StoryBox and back; saving them comes in a later build.
 
 ### Argo 3 (0.9.2): hip-hop sounds, and three stories rebuilt round them

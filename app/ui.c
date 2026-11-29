@@ -1614,13 +1614,12 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 ui.glo_t = now;
             }
             break;
-        case B_REC:                              /* tap: record / close / overdub / stop; held: cleared */
-            if (down)
-                ui.grec_t = now;
-            else if (now - ui.grec_t >= 800u) {
-                en_grec(lane, EN_GCLEAR);
-                say(G_LANE[lane], "CLEARED");
-            } else {
+        case B_REC:                              /* (0.10.1: on the press, quick) arm / close / overdub / stop; held:
+                                                  * cleared (below) */
+            if (!down)
+                break;
+            ui.grec_t = now;
+            {
                 const int st = en_g_state[lane];
                 en_grec(lane, EN_GREC);
                 if (!en_playing)
@@ -1662,6 +1661,11 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
         default:
             break;
         }
+    }
+    if ((btn >> B_REC & 1u) && ui.grec_t && now - ui.grec_t >= 800u) {   /* REC held: the lane cleared */
+        ui.grec_t = 0;
+        en_grec(lane, EN_GCLEAR);
+        say(G_LANE[lane], "CLEARED");
     }
     for (i = 0; i < NKEYS; i++) {
         const uint32_t m = 1u << i;
@@ -2200,7 +2204,10 @@ static void draw_head(void)                     /* along the very top: the page 
     char t[24];
     int k;
     int32_t x, pg = ui.help == B_HOME + 1 ? -1 : ui.view < NPAGES ? page_pos(ui.view) : -1;
-    uint32_t h = hash(hash(2166136261u, (uint32_t)ui.view | (uint32_t)ui.help << 8), (uint32_t)(batt() + 1));
+    /* (0.10.1) Groove: a metronome: a small circle blinking on each beat, yellow on the bar's first */
+    const uint32_t gt = en_g_tick, bt = gt % EN_GPPQ, bar1 = gt % ((uint32_t)en_bar_len * (EN_GPPQ / 4u)) < EN_GPPQ;
+    const int blink = ui.groove && en_playing ? (bt < EN_GPPQ / 5u ? (bar1 ? 2 : 1) : 0) + 4 : 0;
+    uint32_t h = hash(hash(hash(2166136261u, (uint32_t)ui.view | (uint32_t)ui.help << 8), (uint32_t)(batt() + 1)), (uint32_t)blink);
     if (h == ui.sig[3])
         return;
     ui.sig[3] = h;
@@ -2210,6 +2217,10 @@ static void draw_head(void)                     /* along the very top: the page 
     x = 82;                                      /* (the dots in one place, whatever the name's length) */
     for (k = 0; k < NPAGES && !ui.ctl && ui.view < NPAGES; k++)
         cv_round(x + k * 7, 6, 4, 4, 2, k == pg ? K_ACC : K_LINE);
+    if (blink) {                                 /* (lit a fifth of the beat; dim between, so it shows where it is) */
+        const int32_t cx = 240 - 8 - BATT_W - 16;
+        cv_round(cx - 4, 3, 9, 9, 5, blink == 6 ? K_ACC : blink == 5 ? K_TEXT : K_LINE);
+    }
     if (batt() >= 0)
         draw_batt(240 - 8 - BATT_W, batt());
     cv_blit(0, HDR_Y);
