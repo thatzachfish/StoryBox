@@ -1,4 +1,4 @@
-# (0.9) the Controller mode: GLO twice; StoryBox rests, silent; every key sends a note, K1..K4 CC 20..23, PRESETS
+# (0.9) the Controller mode: GLO twice (0.10: the modes; A); StoryBox rests, silent; every key sends a note, K1..K4 CC 20..23, PRESETS
 # CC 24, ALGORITHM CC 25, the other buttons CC 102 + the button (127 down, 0 up), SELECT the channel, OCT- / OCT+
 # the octave; over USB and Bluetooth MIDI. GLO twice again: back, playing again if it was
 wait 300
@@ -9,6 +9,9 @@ tap GLO
 said GLO AGAIN
 expect view 0
 tap GLO
+said MODES
+expect view 17
+tapkey 4
 said CONTROLLER EVERYTHING SENDS MIDI
 expect view 15
 wait 1500
@@ -62,6 +65,8 @@ expect peak_db_max -80
 out
 tap GLO
 tap GLO
+said MODES
+tapkey 0
 said STORYBOX BACK
 expect view 0
 wait 2000

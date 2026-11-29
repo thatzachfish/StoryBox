@@ -19,13 +19,25 @@ static int fails;
         }                                                                                                          \
     } while (0)
 
-static uint32_t midi_count;
+static uint32_t midi_count, drum_hits, drum_note[128];
 void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 {
-    (void)st;
-    (void)d1;
-    (void)d2;
+    if (st == 0x99u && d2 > 0u) {                /* (0.10) the drums' hits, for Groove's tests */
+        drum_hits++;
+        drum_note[d1 & 127u]++;
+    }
     midi_count++;
+}
+
+/* (0.10) Groove: render to the sample (a beat at 120 is 22050) */
+static int32_t gbuf[2 * 256];
+static void run_n(uint32_t n)
+{
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n;
+        en_render(gbuf, k, 2048);
+        n -= k;
+    }
 }
 
 static uint32_t pat(const char *s)
@@ -305,6 +317,77 @@ int main(void)
         CHECK(zc[2] > 1.8f * zc[0], "Bell oct +2 not higher: %.0f vs %.0f", (double)zc[2], (double)zc[0]);
         en_init();
         en_play(1);
+    }
+
+    /* (0.10) Groove: a four-beat drum loop played in, then played back; an overdub; undo; out on the bar; longer */
+    {
+        const uint32_t B = 22050u;               /* a beat at 120 */
+        en_init();
+        en_set(P_TEMPO, 120);
+        en_set(P_PULSE, 80);
+        en_gquant(2);
+        en_groove(1);
+        run_n(B / 4u);
+        en_glen(EN_GL_DRUMS, 4);
+        run_n(B - B / 4u - 300u);                /* just before beat 1 */
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(300u);
+        for (i = 0; i < 4; i++) {                /* kick, snare, kick, snare: on each beat, a hair late */
+            run_n(200u);
+            en_gnote(EN_GL_DRUMS, i & 1, 100, 1);
+            run_n(B - 200u);
+        }
+        run_n(B / 2u);
+        CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_PLAY, "Groove: closed itself at 4 beats (state %d)", en_g_state[EN_GL_DRUMS]);
+        CHECK(en_g_len[EN_GL_DRUMS] == 4 * EN_GPPQ, "Groove: 4 beats long (%d)", en_g_len[EN_GL_DRUMS]);
+        CHECK(en_g_n[EN_GL_DRUMS] == 4, "Groove: 4 notes (%d)", en_g_n[EN_GL_DRUMS]);
+        {
+            int ne;
+            const en_gev_t *e = en_gevents(EN_GL_DRUMS, &ne);
+            CHECK(ne == 4 && e[0].t == 0 && e[1].t == 96 && e[3].t == 288, "Groove: on the beats (%d %d %d)", e[0].t, e[1].t, e[3].t);
+        }
+        drum_hits = 0;
+        memset(drum_note, 0, sizeof drum_note);
+        run_n(4u * B);
+        CHECK(drum_hits == 4, "Groove: 4 hits a loop (%u)", drum_hits);
+        CHECK(drum_note[36] == 2 && drum_note[38] == 2, "Groove: 2 kicks, 2 snares (%u, %u)", drum_note[36], drum_note[38]);
+        en_grec(EN_GL_DRUMS, EN_GREC);           /* an overdub: two hats */
+        run_n(B / 2u);
+        en_gnote(EN_GL_DRUMS, 2, 90, 1);
+        run_n(B);
+        en_gnote(EN_GL_DRUMS, 2, 90, 1);
+        run_n(B / 2u);
+        en_grec(EN_GL_DRUMS, EN_GREC);
+        run_n(2u * B);
+        drum_hits = 0;
+        run_n(4u * B);
+        CHECK(drum_hits == 6, "Groove: overdubbed, 6 hits a loop (%u)", drum_hits);
+        en_grec(EN_GL_DRUMS, EN_GUNDO);
+        run_n(B / 4u);
+        drum_hits = 0;
+        run_n(4u * B);
+        CHECK(drum_hits == 4, "Groove: undone, 4 again (%u)", drum_hits);
+        en_grec(EN_GL_DRUMS, EN_GREDO);
+        run_n(B / 4u);
+        drum_hits = 0;
+        run_n(4u * B);
+        CHECK(drum_hits == 6, "Groove: redone, 6 again (%u)", drum_hits);
+        en_glen(EN_GL_DRUMS, 8);                 /* longer: the loop twice */
+        run_n(B / 4u);
+        drum_hits = 0;
+        run_n(8u * B);
+        CHECK(drum_hits == 12, "Groove: 8 beats, the 4 twice (%u)", drum_hits);
+        en_gmute(EN_GL_DRUMS);                   /* out, on the bar */
+        run_n(4u * B + B / 2u);
+        CHECK(en_g_mute[EN_GL_DRUMS] == 1, "Groove: out by the next bar");
+        drum_hits = 0;
+        run_n(8u * B);
+        CHECK(drum_hits == 0, "Groove: out, silent (%u)", drum_hits);
+        en_grec(EN_GL_DRUMS, EN_GCLEAR);
+        run_n(B / 4u);
+        CHECK(en_g_state[EN_GL_DRUMS] == EN_GS_EMPTY && en_g_n[EN_GL_DRUMS] == 0, "Groove: cleared");
+        en_groove(0);
+        run_n(B);
     }
 
     /* stop: the tails die away */

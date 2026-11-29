@@ -13,6 +13,16 @@ int app_expect(const char *what, int *got)
     int g;
     if (!strcmp(what, "playing"))
         g = en_playing;
+    else if (!strcmp(what, "gstate"))            /* (0.10) Groove's Drums lane: 0 empty, 1 playing, 2 rec, 3 overdub */
+        g = en_g_state[EN_GL_DRUMS];
+    else if (!strcmp(what, "gnotes"))            /* its notes */
+        g = en_g_n[EN_GL_DRUMS];
+    else if (!strcmp(what, "gbeats"))            /* its length, beats */
+        g = en_g_len[EN_GL_DRUMS] / EN_GPPQ;
+    else if (!strcmp(what, "gmute"))             /* it is out */
+        g = en_g_mute[EN_GL_DRUMS];
+    else if (!strcmp(what, "groove"))            /* Groove on */
+        g = en_g_on;
     else if (!strcmp(what, "frozen"))
         g = en_frozen;
     else if (!strcmp(what, "view"))

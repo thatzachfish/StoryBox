@@ -616,7 +616,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 
 /* ------------------------------------------------------------ commands --- */
 enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_PROG, C_STING, C_MUTE, C_BREAK, C_DSOLO,
-       C_LON, C_LOFF, C_FX, C_ANS };
+       C_LON, C_LOFF, C_FX, C_ANS, C_GROOVE, C_GNOTE, C_GREC, C_GLEN, C_GMUTE, C_GQ };
 #define QN 256u                                   /* (0.5: from 64: a story's change posts some 50 values at once) */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -643,6 +643,12 @@ void en_fx(uint32_t mask) { post(C_FX, 0, (int)(mask & 15u)); }
 void en_lead_on(int note, int vel) { post(C_LON, note & 127, vel & 127); }
 void en_lead_off(int note) { post(C_LOFF, note & 127, 0); }
 void en_answer(int amount) { post(C_ANS, 0, amount < 0 ? 0 : amount > 100 ? 100 : amount); }
+void en_groove(int on) { post(C_GROOVE, on ? 1 : 0, 0); }
+void en_gnote(int lane, int note, int vel, int on) { post(C_GNOTE, (lane & 3) | (on ? 4 : 0), (note & 127) | (vel & 127) << 7); }
+void en_grec(int lane, int cmd) { post(C_GREC, lane & 3, cmd); }
+void en_glen(int lane, int beats) { post(C_GLEN, lane & 3, beats < 0 ? 0 : beats > 64 ? 64 : beats); }
+void en_gmute(int lane) { post(C_GMUTE, lane & 3, 0); }
+void en_gquant(int q) { post(C_GQ, 0, q); }
 const char *const EN_MEL_NAME[EN_NMEL] = {"Bells", "Kalimba", "Marimba", "Vibes", "Guitar", "Glass", "Felt piano", "Koto"};   /* (0.8.19: Slide,
                                                   * Music box, Banjo became Guitar, Felt piano, Koto) */
 const char *const EN_LEAD_NAME[EN_NLEAD] = {"Kalimba", "Bell", "Flute", "Guitar", "Rhodes", "Violin", "Cello", "Slide"};
@@ -2158,7 +2164,8 @@ static void plate_init(void)
  * (the repeats fall in changing patterns, left and right), and now and then the second head slides to
  * another part of the loop, as a head moved by hand (the repeats bend a little in pitch on the way).
  * The Echoplex has a second tap, for the right. */
-#define TAPE_N 44000                             /* 4 s at 11.025 kHz (StoryBox: from 5.6 s, room for the punch-ins) */
+#define TAPE_N 39900                             /* 3.6 s at 11.025 kHz (StoryBox: from 5.6 s, room for the punch-ins;
+                                                  * 0.10: from 4 s, room for Groove's loops) */
 #define TAPE_SR 11025.0f
 static int16_t tape[TAPE_N] EN_POOL;
 static int tape_w, tape_ph;
@@ -2474,11 +2481,360 @@ void en_init(void)
     pl_decay = pl_decay_t;
 }
 
+
+static void play_start(int from_top);
+/* ------------------------------------------------------------- Groove --- */
+/* (0.10) Groove mode. Four lanes of notes, played back over the clock, each its own length; the story's own parts
+ * rest. A lane records as it is played (the second REC closes it on the nearest beat, or a Length set closes it
+ * itself), overdubs pass by pass (each pass undoable), and changes length while it plays: longer repeats it,
+ * shorter plays its start, nothing lost. Time: 96 ticks a beat; a tick's events fire as the tick starts (the render
+ * cut at each tick), off-sixteenths swung by Swing. Out and in land on the bar; a lane out keeps its place. The
+ * notes live in the pool (the tape echo gave up 0.4 s for them): 1024, shared out between the lanes */
+#define GEV_N 1024
+static en_gev_t gev[GEV_N] EN_POOL;
+static const uint16_t GOFF[EN_GL] = {0, 160, 416, 608}, GCAP[EN_GL] = {160, 256, 192, 416};
+typedef struct {
+    uint16_t n, base, len, want;                 /* notes; the recorded loop (ticks, 0: none), as it plays; Length set
+                                                  * (beats, 0 Auto) */
+    uint8_t state, pass, mute, pend;
+    int32_t origin;                              /* the tick its loop starts on */
+} glane_t;
+static glane_t gl[EN_GL];
+volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];
+volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
+volatile uint32_t en_g_tick;
+volatile float en_g_glow[EN_GL];
+static double g_t;                               /* ticks since PLAY */
+static uint32_t g_pul;                           /* the clock's pulses since PLAY (4 ticks each) */
+static int32_t g_done = -1;                      /* the last tick fired */
+static uint8_t g_q = 1;
+static struct { int8_t lane, note; uint8_t vel; int32_t wait; } gq[16];   /* swung notes waiting (lane + 1; 0 free) */
+
+const en_gev_t *en_gevents(int lane, int *n)
+{
+    *n = gl[lane & 3].n;
+    return &gev[GOFF[lane & 3]];
+}
+static void g_pub(int l)
+{
+    en_g_state[l] = gl[l].state;
+    en_g_mute[l] = gl[l].mute;
+    en_g_pend[l] = gl[l].pend;
+    en_g_len[l] = gl[l].len;
+    en_g_base[l] = gl[l].base;
+    en_g_n[l] = gl[l].n;
+}
+static void gdrum(int id, float v)               /* a Drums-lane sound */
+{
+    const float r = mtof((float)(40 + (chord_pcs[0] + 8) % 12));   /* (the toms round the chord's root) */
+    switch (id) {
+    case 0: drum_fire(0, v); break;
+    case 1: snare_fire(v); break;
+    case 2: drum_fire(1, v); break;
+    case 3: drum_fire(2, v); break;
+    case 4: shaker_fire(v); break;
+    case 5: ride_fire(v); break;
+    case 6: tom_fire(v, r * 1.0f); break;
+    case 7: tom_fire(v, r * 1.335f); break;
+    case 8: tom_fire(v, r * 1.78f); break;
+    case 9: agogo_fire(0, v); break;
+    default: agogo_fire(1, v); break;
+    }
+}
+static void g_sound(int lane, int note, int vel)  /* a lane's note, heard */
+{
+    if (lane == EN_GL_DRUMS)
+        gdrum(note, (float)vel * (1.0f / 127.0f));
+    en_g_glow[lane] = 1.0f;
+}
+static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or after tick t */
+{
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int m = (lo + hi) >> 1;
+        if ((int)e[m].t < t)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    return lo;
+}
+static int32_t g_now(void) { return (int32_t)g_t; }
+static void g_drop_undone(int l)                 /* a new pass: what was undone is gone for good */
+{
+    en_gev_t *e = &gev[GOFF[l]];
+    int i, k = 0;
+    for (i = 0; i < gl[l].n; i++)
+        if (e[i].hid != 1)
+            e[k++] = e[i];
+    gl[l].n = (uint16_t)k;
+}
+static void g_close(int l, int ticks)            /* the first pass ends: the loop is this long */
+{
+    glane_t *L = &gl[l];
+    en_gev_t *e = &gev[GOFF[l]];
+    int i, k = 0;
+    if (ticks < EN_GPPQ)
+        ticks = EN_GPPQ;
+    if (ticks > 64 * EN_GPPQ)
+        ticks = 64 * EN_GPPQ;
+    for (i = 0; i < L->n; i++)                   /* (a note past the end: it was meant for the top) */
+        if (e[i].t >= ticks) {
+            e[i].t = (uint16_t)(e[i].t % ticks);
+        }
+    for (i = 1; i < L->n; i++) {                 /* sorted again */
+        en_gev_t x = e[i];
+        int j = i - 1;
+        while (j >= 0 && e[j].t > x.t) {
+            e[j + 1] = e[j];
+            j--;
+        }
+        e[j + 1] = x;
+    }
+    (void)k;
+    L->base = L->len = (uint16_t)ticks;
+    L->state = EN_GS_PLAY;
+    g_pub(l);
+}
+static void g_record(int l, int note, int vel)   /* a note played while the lane records: where it was heard */
+{
+    glane_t *L = &gl[l];
+    en_gev_t *e = &gev[GOFF[l]];
+    int32_t t = g_now() - L->origin, q, i, raw;
+    if (L->state == EN_GS_DUB) {
+        t %= (int32_t)L->len;
+        if (t < 0)
+            t += L->len;
+    } else if (t < 0)
+        t = 0;
+    raw = t;
+    q = (t + EN_GPPQ / 8) / (EN_GPPQ / 4) * (EN_GPPQ / 4);   /* the nearest sixteenth */
+    if (g_q == 2)
+        t = q;
+    else if (g_q == 1)
+        t += (q - t) / 2;
+    if (L->state == EN_GS_DUB && t >= (int32_t)L->len)
+        t -= L->len;
+    if (L->n >= GCAP[l])
+        return;                                  /* full */
+    i = g_find(e, L->n, (int)t + 1);
+    {
+        int j;
+        for (j = L->n; j > i; j--)
+            e[j] = e[j - 1];
+    }
+    e[i].t = (uint16_t)t;
+    e[i].dur = 0;
+    e[i].note = (uint8_t)note;
+    e[i].vel = (uint8_t)vel;
+    e[i].pass = L->pass;
+    e[i].hid = (uint8_t)(L->state == EN_GS_DUB && t > raw && t - raw < EN_GPPQ / 2 ? 2 : 0);   /* (moved a little ahead,
+                                                  * heard as played: not again as the loop passes it just now) */
+    L->n++;
+    en_g_n[l] = L->n;
+}
+static void g_note(int l, int note, int vel, int on)
+{
+    if (!on)
+        return;                                  /* (the Drums lane: hits only) */
+    g_sound(l, note, vel);
+    if (gl[l].state == EN_GS_REC || gl[l].state == EN_GS_DUB)
+        g_record(l, note, vel);
+}
+static void g_rec(int l, int cmd)
+{
+    glane_t *L = &gl[l];
+    en_gev_t *e = &gev[GOFF[l]];
+    int i, p;
+    switch (cmd) {
+    case EN_GREC:
+        if (L->state == EN_GS_EMPTY) {           /* the first pass: from the nearest beat */
+            if (!en_playing)
+                play_start(1), en_playing = 1;
+            L->n = 0;
+            L->pass = 1;
+            L->origin = (g_now() + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ;
+            L->state = EN_GS_REC;
+        } else if (L->state == EN_GS_REC) {      /* closed, on the nearest beat */
+            int32_t d = g_now() - L->origin;
+            g_close(l, (int)((d + EN_GPPQ / 2) / EN_GPPQ * EN_GPPQ));
+        } else if (L->state == EN_GS_PLAY) {     /* an overdub: a longer loop's repeats made real first */
+            g_drop_undone(l);
+            if (L->len > L->base && L->base) {
+                int n0 = L->n, r, reps = L->len / L->base;
+                for (r = 1; r < reps; r++)
+                    for (i = 0; i < n0 && L->n < GCAP[l]; i++) {
+                        e[L->n] = e[i];
+                        e[L->n].t = (uint16_t)(e[i].t + r * L->base);
+                        L->n++;
+                    }
+                L->base = L->len;
+            }
+            L->pass++;
+            L->state = EN_GS_DUB;
+        } else {
+            L->state = EN_GS_PLAY;
+        }
+        break;
+    case EN_GCLEAR:
+        L->n = L->base = L->len = 0;
+        L->pass = 0;
+        L->state = EN_GS_EMPTY;
+        break;
+    case EN_GUNDO:                               /* the last pass that shows: hidden */
+        for (p = 0, i = 0; i < L->n; i++)
+            if (e[i].hid != 1 && e[i].pass > p)
+                p = e[i].pass;
+        for (i = 0; i < L->n; i++)
+            if (e[i].pass == p)
+                e[i].hid = 1;
+        if (L->state == EN_GS_DUB)
+            L->state = EN_GS_PLAY;
+        break;
+    default:                                     /* redo: the first pass hidden, back */
+        for (p = 255, i = 0; i < L->n; i++)
+            if (e[i].hid == 1 && e[i].pass < p)
+                p = e[i].pass;
+        for (i = 0; i < L->n; i++)
+            if (e[i].pass == p && e[i].hid == 1)
+                e[i].hid = 0;
+        break;
+    }
+    g_pub(l);
+}
+static void g_len(int l, int beats)
+{
+    glane_t *L = &gl[l];
+    L->want = (uint16_t)beats;
+    if (L->base && L->state != EN_GS_REC)
+        L->len = (uint16_t)(beats ? beats * EN_GPPQ : L->base);
+    g_pub(l);
+}
+static int32_t g_wait(void)                      /* samples to the next swung note; 0 none */
+{
+    int i;
+    int32_t w = 0;
+    for (i = 0; i < 16; i++)
+        if (gq[i].lane > 0 && gq[i].wait > 0 && (w == 0 || gq[i].wait < w))
+            w = gq[i].wait;
+    return w;
+}
+static void g_wait_step(int32_t k)
+{
+    int i;
+    for (i = 0; i < 16; i++)
+        if (gq[i].lane > 0) {
+            gq[i].wait -= k;
+            if (gq[i].wait <= 0) {
+                g_sound(gq[i].lane - 1, gq[i].note, gq[i].vel);
+                gq[i].lane = 0;
+            }
+        }
+}
+static void g_fire(int l, const en_gev_t *ev, int32_t at)
+{
+    const int32_t off = at % (EN_GPPQ / 2);      /* an off-sixteenth (on it, or within a little): swung */
+    if (swing > 0.001f && off >= EN_GPPQ / 4 - 3 && off <= EN_GPPQ / 4 + 3) {
+        int i;
+        for (i = 0; i < 16; i++)
+            if (gq[i].lane == 0) {
+                gq[i].lane = (int8_t)(l + 1);
+                gq[i].note = (int8_t)ev->note;
+                gq[i].vel = ev->vel;
+                gq[i].wait = (int32_t)(swing * step_len);
+                return;
+            }
+    }
+    g_sound(l, ev->note, ev->vel);
+}
+static void g_run(void)                          /* each chunk: the ticks just begun, their notes */
+{
+    int32_t T;
+    int l;
+    if (!en_g_on || !en_playing)
+        return;
+    for (T = g_done + 1; T <= g_now(); T++) {
+        if (T % (en_bar_len * (EN_GPPQ / 4)) == 0)   /* the bar: outs and ins land */
+            for (l = 0; l < EN_GL; l++)
+                if (gl[l].pend) {
+                    gl[l].mute ^= 1u;
+                    gl[l].pend = 0;
+                    g_pub(l);
+                }
+        for (l = 0; l < EN_GL; l++) {
+            glane_t *L = &gl[l];
+            en_gev_t *e = &gev[GOFF[l]];
+            int32_t loc, b;
+            int i;
+            if (L->state == EN_GS_REC) {         /* a Length set (or 64 beats): it closes itself */
+                int32_t d = T - L->origin, w = L->want ? L->want * EN_GPPQ : 64 * EN_GPPQ;
+                if (d >= w)
+                    g_close(l, (int)w);
+                else
+                    continue;
+            }
+            if (!L->len || !L->base || (L->state != EN_GS_PLAY && L->state != EN_GS_DUB))
+                continue;
+            loc = (T - L->origin) % (int32_t)L->len;
+            if (loc < 0)
+                loc += L->len;
+            en_g_pos[l] = (uint16_t)loc;
+            b = loc % (int32_t)L->base;
+            for (i = g_find(e, L->n, (int)b); i < L->n && (int32_t)e[i].t == b; i++) {
+                if (e[i].hid == 1)
+                    continue;
+                if (e[i].hid == 2) {             /* (just played by hand: next time round) */
+                    e[i].hid = 0;
+                    continue;
+                }
+                if (!L->mute)
+                    g_fire(l, &e[i], T);
+            }
+        }
+        g_done = T;
+    }
+    en_g_tick = (uint32_t)g_now();
+    for (l = 0; l < EN_GL; l++)
+        if (gl[l].state == EN_GS_REC)
+            en_g_pos[l] = (uint16_t)fm_clampf((float)(g_now() - gl[l].origin), 0.0f, 64.0f * EN_GPPQ);
+}
+static void g_step16(void)                       /* the clock's sixteenth, while the story rests */
+{
+    if (bar_pos == 0) {
+        meter_bar();
+        en_barno++;
+    }
+    if (++bar_pos >= en_bar_len)
+        bar_pos = 0;
+    sixteenth++;
+    en_bars = sixteenth;
+}
+static void g_set(int on)
+{
+    int i;
+    if (on == en_g_on)
+        return;
+    notes_off();
+    for (i = 0; i < 16; i++)
+        gq[i].lane = 0;
+    en_g_on = (uint8_t)on;
+    if (on) {
+        play_start(1);
+        en_playing = 1;
+    }
+}
+
 /* ------------------------------------------------------------ transport --- */
 static void clock_pulse(void)
 {
-    if (pulse == 0)
-        tick();
+    if (pulse == 0) {
+        if (en_g_on)
+            g_step16();                          /* (0.10) Groove: the clock alone */
+        else
+            tick();
+    }
+    if (en_g_on && ++g_pul && en_ext)
+        g_t = (double)(g_pul * 4u);              /* (following a clock: its pulses are the time) */
     if (!en_ext)
         midi(0xF8, 0, 0);
     if (++pulse >= 6)
@@ -2492,6 +2848,12 @@ static void play_start(int from_top)
         pulse = 0;
         sixteenth = 0;
         bar_pos = 0;
+        g_t = 0.0;                               /* (0.10) Groove: the loops from their tops */
+        g_pul = 0;
+        g_done = -1;
+        for (i = 0; i < EN_GL; i++)
+            if (gl[i].state != EN_GS_REC)
+                gl[i].origin = 0;
         for (i = 0; i < EN_NDRUM; i++)
             drum_pos[i] = 0;
         for (i = 0; i < EN_NLOOP; i++)
@@ -2555,6 +2917,15 @@ static void drain(void)
         case C_FX: fx_mask = (uint32_t)b & 15u; break;
         case C_LON: call_on(a, b ? b : 100); break;
         case C_LOFF: call_off(a); break;
+        case C_GROOVE: g_set(a); break;
+        case C_GNOTE: g_note(a & 3, b & 127, b >> 7 & 127, a >> 2 & 1); break;
+        case C_GREC: g_rec(a, b); break;
+        case C_GLEN: g_len(a, b); break;
+        case C_GMUTE:
+            gl[a].pend ^= 1u;
+            g_pub(a);
+            break;
+        case C_GQ: g_q = (uint8_t)(b < 0 ? 0 : b > 2 ? 2 : b); break;
         case C_ANS:
             ans_amt = (float)b * 0.01f;
             if (!b)
@@ -5349,6 +5720,8 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
                 t = 0.0f;
             if (ds && l != 3)                    /* (0.8.13) the drum solo: only the drums */
                 t = 0.0f;
+            if (en_g_on && l != 3)               /* (0.10) Groove: so far, the Drums lane only */
+                t = 0.0f;
             mg[l] += (t - mg[l]) * k;
         }
     }
@@ -5389,6 +5762,8 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
         en_loop_glow[i] *= 0.985f;
     for (i = 0; i < EN_NDRUM; i++)
         en_drum_glow[i] *= 0.95f;
+    for (i = 0; i < EN_GL; i++)
+        en_g_glow[i] *= 0.9f;
 }
 
 void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
@@ -5416,13 +5791,26 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             int32_t w = drums_wait();            /* a swung hit lands on its sample */
             if (w > 0 && (uint32_t)w < k)
                 k = (uint32_t)w;
+            w = g_wait();                        /* (0.10) and Groove's */
+            if (w > 0 && (uint32_t)w < k)
+                k = (uint32_t)w;
         }
+        if (en_g_on && timed) {                  /* (0.10) Groove: cut at the next tick, so its notes land on it */
+            const float s = (float)((double)(int32_t)g_t + 1.0 - g_t) * step_len * (1.0f / 24.0f);
+            if ((float)k > s)
+                k = (uint32_t)s + 1u;
+        }
+        g_run();
         if (timed)
             pulse_left -= (float)k;
         control(k);
-        ans_tick(k);
+        if (!en_g_on)
+            ans_tick(k);
         render_chunk(out, k, gain);
         drums_wait_step((int32_t)k);
+        g_wait_step((int32_t)k);
+        if (en_g_on && timed)
+            g_t += (double)k * 24.0 / (double)step_len;
         out += 2 * k;
         n -= k;
     }

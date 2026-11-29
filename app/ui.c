@@ -17,9 +17,9 @@
 /* StoryBox 0.5's pages, left to right as SELECT steps through them; then the punch-ins' (while one is held, or a
  * latched one tapped). HOME: Story (and the keys back to the acts); FX: Colours; SEL: Effects; EDIT: Lead; GLO: Setup */
 enum { V_STORY, V_GARDEN, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT,
-       V_SHOTS, V_VIZ, V_CTRL, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.8.25: the Visualizer, the last page;
+       V_SHOTS, V_VIZ, V_CTRL, V_GROOVE, V_PICK, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.10: Groove, the modes) */   /* (0.8.25: the Visualizer, the last page;
                                                   * 0.9: the Controller, after Lead) */
-#define NPAGES (V_REV - 1)                     /* (0.9: V_CTRL, the Controller, is a mode of its own: no page) */
+#define NPAGES V_CTRL                     /* (0.9: V_CTRL, the Controller, is a mode of its own: no page) */
 /* (0.8.1) SELECT's order: One-shots just after Perform */
 static const uint8_t PAGE_ORDER[NPAGES] = {V_STORY, V_GARDEN, V_SHOTS, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS,
                                             V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT, V_VIZ};
@@ -33,15 +33,18 @@ static int page_pos(int v)
 }
 #define NOBTN 0xFF
 static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Effects", "Effects 2", "Pad", "Melody", "Bass",
-                                              "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Harmony", "Tape Stop", "Throw/Cloud", "Glitch/Shuffle"};
+                                              "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Harmony", "Tape Stop", "Throw/Cloud", "Glitch/Shuffle"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
-                                         NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
+                                         NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the punch-ins: ENV Harmony (0.7, Reverse's place), LFO Tape Stop (0.8.16), ARP Throw / Cloud, SEQ Glitch / Shuffle (0.8.14) (held; a double tap latches one on) */
 static const uint8_t FX_BTN[EN_NFX] = {B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER, K_ANSWER, K_BTDEV, K_BTOUT, K_BTON, K_BTRANGE, K_SPK,
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
-       K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6 };  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
+       K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
+       K_GLEN };                                  /* (0.10) Groove: the picked lane's Length */
+#define NGLENS 13                              /* (0.10) Groove's lengths: Auto, then beats */
+static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
 #define CC_BTN 102                             /* its buttons: CC 102 + the button (FX 102 .. REC 113), 127 held, 0 let go */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
@@ -61,6 +64,8 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_OSLEVEL, P_OSSPACE, P_OSECHO, P_OSTONE},   /* (0.8) the one-shots, all together, the story's */
     {K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW},        /* (0.8.25) the Visualizer: Gravity, Tide, Sky, Glow */
     {K_CC1, K_CC2, K_CC3, K_CC4},                /* (0.9) the Controller: four knobs for Loopy Pro (or anything) */
+    {P_PULSE, K_GLEN, P_KIT, P_SWING},           /* (0.10) Groove, the Drums lane: Level, Length, Kit, Swing */
+    {K_NONE, K_NONE, K_NONE, K_NONE},            /* (0.10) the modes */
     {P_RVLEN, P_RVMIX, P_HVSHIM, P_HVWIDTH},     /* (0.8: the punch-ins' knobs 3 and 4) */
     {P_STRATE, P_STPITCH, P_STLEN, P_STMIX},     /* (0.8.16) Tape Stop: Stop, Start, Scratch, Mix */
     {P_FLTYPE, P_FLRES, P_FLCUT, P_FLSWEEP},     /* (0.8.14) Throw / Cloud: Type, Amount, Tone, Time */
@@ -83,6 +88,8 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Space", "Echo", "Tone"},
     {"Gravity", "Tide", "Sky", "Glow"},
     {"CC 20", "CC 21", "CC 22", "CC 23"},
+    {"Level", "Length", "Kit", "Swing"},
+    {"", "", "", ""},
     {"Interval", "Mix", "Shimmer", "Width"},
     {"Stop", "Start", "Scratch", "Mix"},
     {"Type", "Amount", "Tone", "Time"},
@@ -130,7 +137,14 @@ static struct {
     uint8_t ctl, ctl_back, ctl_was, ctl_last[3];   /* (0.9) the Controller mode on; the page before it; the story
                                                   * playing before it; the last message sent */
     int8_t ctl_oct;                    /* its keys' octave */
-    uint32_t glo_t;                    /* GLO's last tap (twice: the Controller mode in or out) */
+    uint32_t glo_t;                    /* GLO's last tap (twice: the modes) */
+    uint8_t pick, pick_from, pick_back;   /* (0.10) the modes' picker up; from (0 StoryBox, 1 Groove, 2 Controller);
+                                         * the page it came from */
+    uint8_t groove, glane, g_was, gq, gmap;   /* (0.10) Groove on; the lane picked; the story playing before; quantize;
+                                         * the Drums' key map shown */
+    uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
+    int8_t g_last;                     /* the last drum played (its name, big) */
+    uint32_t grec_t, gedit_t;          /* REC, EDIT: pressed when (held: clear, redo) */
     uint8_t kout[NKEYS];               /* (0.9) each key's note sent out (+1; 0 none), for its note off */
     uint8_t lead;                      /* LEAD (EDIT): the keys play the lead */
     uint8_t edit_done;                 /* EDIT held: the next chord went this hold */
@@ -852,6 +866,7 @@ static void ctl_set(int on)                     /* (0.9) the Controller mode: St
 }
 static void turn(int role, int k, int32_t e);
 static int32_t enc_in(int n);
+static void pick_open(int from);
 static void ctl_input(uint32_t btn, uint32_t keys)   /* (0.9) the Controller mode's panel */
 {
     uint32_t ch = btn ^ ui.btn, kc = keys ^ ui.keys, now = plat_ms(), i;
@@ -862,11 +877,11 @@ static void ctl_input(uint32_t btn, uint32_t keys)   /* (0.9) the Controller mod
         const uint32_t m = 1u << i;
         if (!(ch & m))
             continue;
-        if (i == B_GLO) {                        /* twice: out */
+        if (i == B_GLO) {                        /* twice: (0.10) the modes */
             if (btn & m) {
                 if (now - ui.glo_t < 450u) {
                     ui.glo_t = 0;
-                    ctl_set(0);
+                    pick_open(2);
                     return;
                 }
                 ui.glo_t = now;
@@ -968,6 +983,8 @@ static int knob_get(int k)
         return !app_spk_off;
     if (k >= K_CC1 && k <= K_CC6)
         return ui.cc[k - K_CC1];
+    if (k == K_GLEN)
+        return ui.glen[ui.glane & 3];
     if (k == K_VGRAV || k == K_VLEVEL || k == K_VSKY || k == K_VGLOW)
         return k == K_VGRAV ? viz.grav : k == K_VLEVEL ? viz.level : k == K_VSKY ? proj.sky : viz.glow;
     return 0;
@@ -982,7 +999,7 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = k == K_LEDS ? 2 : k == K_FADE ? NFADE - 1 : k == K_CPU || k == K_WANDER ? 100 : k == K_PLAYMODE ? 1 :
               k == K_ACT ? EN_NACT - 1 : k == K_TIMER ? 4 : k == K_ANSWER ? 100 : k == K_BTDEV ? (bt.n ? bt.n - 1 : 0) :
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
-              k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : 0;
+              k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 : 0;
     }
 }
 static const char *knob_name(int k)
@@ -991,7 +1008,7 @@ static const char *knob_name(int k)
         return en_param_info(k)->name;
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
-           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : "";
+           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -1018,6 +1035,13 @@ static void knob_text(int k, char *b)
         b[j] = 0;
     } else if (k >= K_CC1 && k <= K_CC6) {
         itoa_u((uint32_t)v, b);
+    } else if (k == K_GLEN) {                    /* (0.10) Auto, or beats */
+        if (!v) {
+            const char *n = "Auto";
+            while ((*b++ = *n++))
+                ;
+        } else
+            itoa_u((uint32_t)G_LENS[v], b);
     } else if (k == K_VGRAV || k == K_VSKY || k == K_VLEVEL || k == K_VGLOW) {   /* (0.8.25) the Visualizer's: degrees;
                                                   * the sky by name; Tide and Glow as numbers */
         const char *n = k == K_VSKY ? VIZ_SKY_NAME[v < 5 ? v : 1] : 0;
@@ -1132,6 +1156,14 @@ static void knob_set(int k, int v)
     }
     if (k == K_BTDEV || k == K_BTOUT || k == K_BTON || k == K_BTRANGE || k == K_SPK) {
         bt_knob(k, v);
+        return;
+    }
+    if (k == K_GLEN) {                           /* (0.10) Groove: the picked lane's length, now (or for its first pass) */
+        v = v < 0 ? 0 : v > NGLENS - 1 ? NGLENS - 1 : v;
+        if (v != ui.glen[ui.glane & 3]) {
+            ui.glen[ui.glane & 3] = (uint8_t)v;
+            en_glen(ui.glane & 3, G_LENS[v]);
+        }
         return;
     }
     if (k >= K_CC1 && k <= K_CC6) {              /* (0.9) a Controller knob: its CC, on the Controller's channel */
@@ -1307,13 +1339,13 @@ static void button(int b)
             return;
         }
     switch (b) {
-    case B_GLO:                                  /* (0.9) twice: the Controller mode (once: nothing, so a slip is safe) */
+    case B_GLO:                                  /* (0.9) twice: (0.10) the modes (once: nothing, so a slip is safe) */
         if (plat_ms() - ui.glo_t < 450u) {
             ui.glo_t = 0;
-            ctl_set(1);
+            pick_open(0);
         } else {
             ui.glo_t = plat_ms();
-            say("GLO", "AGAIN: CONTROLLER");
+            say("GLO", "AGAIN: THE MODES");
         }
         break;
     case B_PLAY:
@@ -1427,6 +1459,265 @@ static void wake(void)                           /* the screen back on: every ba
         ui.sig[k] = 0;
 }
 
+/* ------------------------------------------------------------ the modes, Groove (0.10) --- */
+/* GLO twice: the modes' picker (F StoryBox, G Groove, A Controller; GLO twice again: back). Groove: live loops on four
+ * lanes over the story's key, tempo and sounds (the story's own parts rest); PRESETS picks the lane, the keys play
+ * it, REC records (again: the loop closes; on a playing loop: an overdub; held: cleared), EDIT undoes (held: redo),
+ * SEL held turns the keys into StoryBox's mutes (F#4 G#4 A#4 C#5), SELECT the tempo, ALGORITHM the quantize. So far
+ * the Drums lane plays; the others come next */
+static const char *const G_LANE[EN_GL] = {"CHORDS", "KEYS", "BASS", "DRUMS"};
+static const int8_t G_DRUM[NKEYS] = {0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7, 8, 8, 9, 9, 10, 0, 0, 1, 1, 2, 3, 3, 5};
+static const char *const G_DRUM_NAME[EN_GDRUMS] = {"KICK", "SNARE", "HAT", "OPEN HAT", "SHAKER", "RIDE", "LOW TOM",
+                                                   "MID TOM", "HIGH TOM", "LOW BELL", "HIGH BELL"};
+static const char *const G_DRUM_AB[EN_GDRUMS] = {"KK", "SN", "HH", "OH", "SH", "RD", "T1", "T2", "T3", "B1", "B2"};
+static int key_black(int i) { const int pc = (5 + i) % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
+static uint16_t g_col(int l) { return l == 0 ? K_PAD : l == 1 ? K_BELL : l == 2 ? K_BASS : K_PULSE; }
+
+static void g_enter(void)
+{
+    static int once;
+    int i;
+    if (!once) {
+        once = 1;
+        ui.gq = 1;                               /* (quantize: Light at first) */
+    }
+    if (ui.lead)
+        for (i = 0; i < NKEYS; i++)
+            if (ui.keys >> i & 1u)
+                en_lead_off(53 + i);
+    ui.fx_held = ui.fx_latch = 0;
+    ui.fx_back = 0;
+    en_fx(0);
+    ui.g_was = en_playing;
+    ui.groove = 1;
+    ui.glane = EN_GL_DRUMS;
+    ui.gmap = 1;
+    ui.g_last = -1;
+    en_gquant(ui.gq);
+    en_groove(1);
+    ui.key_held |= ui.keys;
+    set_view(V_GROOVE);
+    say("GROOVE", "REC, PLAY THE DRUMS, REC");
+}
+static void g_leave(void)
+{
+    ui.groove = 0;
+    ui.fx_held = ui.fx_latch = 0;
+    ui.fx_back = 0;
+    en_fx(0);
+    en_groove(0);
+    if (!ui.g_was)
+        en_play(0);
+    set_view(V_STORY);
+}
+static void pick_open(int from)
+{
+    ui.pick = 1;
+    ui.pick_from = (uint8_t)from;
+    ui.pick_back = (uint8_t)ui.view;
+    ui.key_held |= ui.keys;
+    ui.btn_used |= ui.btn;
+    set_view(V_PICK);
+    say("MODES", "PICK ONE: F, G OR A");
+}
+static void pick_close(int to)                  /* to: 0 StoryBox, 1 Groove, 2 Controller (the one it came from: back) */
+{
+    ui.pick = 0;
+    ui.key_held |= ui.keys;
+    ui.btn_used |= ui.btn;
+    if (to == ui.pick_from) {
+        set_view(ui.pick_back);
+        return;
+    }
+    if (ui.pick_from == 1)
+        g_leave();
+    else if (ui.pick_from == 2)
+        ctl_set(0);
+    if (to == 1)
+        g_enter();
+    else if (to == 2)
+        ctl_set(1);
+    else {
+        set_view(V_STORY);
+        say("STORYBOX", "BACK");
+    }
+}
+static void pick_input(uint32_t btn, uint32_t keys)
+{
+    uint32_t ch = btn ^ ui.btn, kc = keys ^ ui.keys, i, now = plat_ms();
+    int n;
+    ui.btn = btn;
+    ui.keys = keys;
+    for (n = 0; n < NE; n++)
+        (void)enc_in(n);                         /* (the knobs: nothing here) */
+    for (i = 0; i < NB; i++) {
+        const uint32_t m = 1u << i;
+        if (!(ch & m))
+            continue;
+        if (ui.btn_used & m) {
+            if (!(btn & m))
+                ui.btn_used &= ~m;
+            continue;
+        }
+        if (i == B_GLO && (btn & m)) {
+            if (now - ui.glo_t < 450u) {
+                ui.glo_t = 0;
+                pick_close(ui.pick_from);
+                return;
+            }
+            ui.glo_t = now;
+        }
+    }
+    for (i = 0; i < NKEYS; i++) {
+        if (!(kc >> i & 1u))
+            continue;
+        if (ui.key_held >> i & 1u) {
+            if (!(keys >> i & 1u))
+                ui.key_held &= ~(1u << i);
+            continue;
+        }
+        if (keys >> i & 1u) {
+            if (i == 0 || i == 2 || i == 4) {
+                pick_close((int)i / 2);
+                return;
+            }
+        }
+    }
+    if (btn || keys)
+        ui.act_t = now;
+}
+static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
+{
+    const uint32_t kc = keys ^ ui.keys, now = plat_ms();
+    const int lane = ui.glane & 3, sel = (int)(btn >> B_SEL & 1u);
+    uint32_t i;
+    int32_t e;
+    ui.keys = keys;
+    for (i = 0; i < NB; i++) {
+        const uint32_t m = 1u << i;
+        const int down = (btn & m) != 0;
+        if (!(ch & m) || i == B_ENV || i == B_LFO || i == B_ARP || i == B_SEQ)   /* (the punch-ins: above) */
+            continue;
+        if (ui.btn_used & m) {
+            if (!down)
+                ui.btn_used &= ~m;
+            continue;
+        }
+        switch (i) {
+        case B_GLO:
+            if (down) {
+                if (now - ui.glo_t < 450u) {
+                    ui.glo_t = 0;
+                    pick_open(1);
+                    return;
+                }
+                ui.glo_t = now;
+            }
+            break;
+        case B_REC:                              /* tap: record / close / overdub / stop; held: cleared */
+            if (down)
+                ui.grec_t = now;
+            else if (now - ui.grec_t >= 800u) {
+                en_grec(lane, EN_GCLEAR);
+                say(G_LANE[lane], "CLEARED");
+            } else {
+                const int st = en_g_state[lane];
+                en_grec(lane, EN_GREC);
+                if (!en_playing)
+                    en_play(1);
+                say(G_LANE[lane], st == EN_GS_EMPTY ? (ui.glen[lane] ? "REC: PLAY" : "REC: PLAY, THEN REC")
+                                  : st == EN_GS_REC ? "LOOPING" : st == EN_GS_PLAY ? "OVERDUB" : "PLAYING");
+            }
+            break;
+        case B_EDIT:                             /* tap: undo the last pass; held: redo */
+            if (down)
+                ui.gedit_t = now;
+            else if (now - ui.gedit_t >= 600u) {
+                en_grec(lane, EN_GREDO);
+                say(G_LANE[lane], "REDO");
+            } else {
+                en_grec(lane, EN_GUNDO);
+                say(G_LANE[lane], "UNDO");
+            }
+            break;
+        case B_PLAY:
+            if (down) {
+                en_play(!en_playing);
+                say(en_playing ? "STOP" : "PLAY", "ALL THE LANES");
+            }
+            break;
+        case B_HOME:
+            if (down)
+                ui.gmap = (uint8_t)!ui.gmap;     /* (the Drums: the key map, or the four lanes) */
+            break;
+        case B_SEL:
+            if (down)
+                say("SEL", "F#4 G#4 A#4 C#5: OUT / IN");
+            break;
+        case B_SAVE:
+            if (down)
+                say("SAVE", "COMING IN A LATER BUILD");
+            break;
+        default:
+            break;
+        }
+    }
+    for (i = 0; i < NKEYS; i++) {
+        const uint32_t m = 1u << i;
+        if (!(kc & m))
+            continue;
+        if (ui.key_held & m) {
+            if (!(keys & m))
+                ui.key_held &= ~m;
+            continue;
+        }
+        if (!(keys & m))
+            continue;
+        if (sel) {                               /* SEL held: StoryBox's mutes */
+            const int ml = i == 13 ? 0 : i == 15 ? 1 : i == 17 ? 2 : i == 20 ? 3 : -1;
+            if (ml >= 0) {
+                en_gmute(ml);
+                say(G_LANE[ml], (en_g_mute[ml] != 0) == (en_g_pend[ml] != 0) ? "OUT ON THE BAR" : "IN ON THE BAR");
+            }
+            continue;
+        }
+        if (lane == EN_GL_DRUMS) {
+            ui.g_last = G_DRUM[i];
+            en_gnote(lane, G_DRUM[i], key_black((int)i) ? 48 : 105, 1);
+        } else {
+            say(G_LANE[lane], "COMING IN THE NEXT BUILD");
+        }
+    }
+    for (i = 0; i < 4; i++)
+        if ((e = enc_in(EN_K1 + (int)i)) != 0) {
+            turn(EN_K1 + (int)i, VIEW_KNOB[ui.view >= V_REV ? ui.view : V_GROOVE][i], e);
+            ui.touched = (int8_t)i;
+            ui.touch_until = now + 1200u;
+        }
+    if ((e = enc_in(EN_SELECT)) != 0) {          /* SELECT: the tempo */
+        char t[6];
+        knob_set(P_TEMPO, proj.par[P_TEMPO] + (e > 0 ? 1 : -1) * (e > 2 || e < -2 ? 4 : 1));
+        itoa_u((uint32_t)proj.par[P_TEMPO], t);
+        say("TEMPO", t);
+    }
+    if ((e = enc_in(EN_ALGO)) != 0) {            /* ALGORITHM: the quantize */
+        static const char *const Q[3] = {"OFF", "LIGHT", "TIGHT"};
+        int q = ui.gq + (e > 0 ? 1 : -1);
+        q = q < 0 ? 0 : q > 2 ? 2 : q;
+        ui.gq = (uint8_t)q;
+        en_gquant(q);
+        say("QUANTIZE", Q[q]);
+    }
+    if ((e = enc_in(EN_PRESET)) != 0) {          /* PRESETS: the lane */
+        int l = ui.glane + (e > 0 ? 1 : -1);
+        l = l < 0 ? 0 : l > 3 ? 3 : l;
+        ui.glane = (uint8_t)l;
+        say(G_LANE[l], l == EN_GL_DRUMS ? "THE KEYS PLAY IT" : "COMING IN THE NEXT BUILD");
+    }
+    if (btn || keys || ch || kc)
+        ui.act_t = now;
+}
+
 static void input(void)
 {
     uint32_t btn = plat_buttons(), keys = plat_keys(), ch, i;
@@ -1445,6 +1736,10 @@ static void input(void)
         }
         ui.btn = btn;
         ui.keys = keys;
+        return;
+    }
+    if (ui.pick) {                               /* (0.10) the modes' picker */
+        pick_input(btn, keys);
         return;
     }
     if (ui.ctl) {                                /* (0.9) the Controller mode: its own panel */
@@ -1493,6 +1788,10 @@ static void input(void)
             }
         }
         en_fx((uint32_t)(ui.fx_held | ui.fx_latch));
+    }
+    if (ui.groove) {                             /* (0.10) Groove: its own panel (the punch-ins as ever, above) */
+        groove_input(btn, ch, keys);
+        return;
     }
     for (i = 0; i < NB; i++) {
         uint32_t m = 1u << i;
@@ -1908,7 +2207,7 @@ static void draw_head(void)                     /* along the very top: the page 
     caps(t, ui.help == B_HOME + 1 ? "Buttons" : VIEW_NAME[ui.view], sizeof t);
     cv_text(8, 1, &FONT_XS, t, K_ACC);
     x = 82;                                      /* (the dots in one place, whatever the name's length) */
-    for (k = 0; k < NPAGES && !ui.ctl; k++)
+    for (k = 0; k < NPAGES && !ui.ctl && ui.view < NPAGES; k++)
         cv_round(x + k * 7, 6, 4, 4, 2, k == pg ? K_ACC : K_LINE);
     if (batt() >= 0)
         draw_batt(240 - 8 - BATT_W, batt());
@@ -1929,12 +2228,33 @@ static void draw_bar(void)
     h = hash(h, (uint32_t)proj.par[P_ENERGY]);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
-    h = hash(h, (uint32_t)ui.ctl);
+    h = hash(h, (uint32_t)ui.ctl | (uint32_t)ui.groove << 1 | (uint32_t)ui.pick << 2 | (uint32_t)ui.glane << 3 |
+                    (uint32_t)en_g_state[ui.glane & 3] << 5);
     if (h == ui.sig[0])
         return;
     ui.sig[0] = h;
     cv_begin(240, BAR_H, K_BG);
     cv_rect(0, 0, 240, 1, K_LINE);
+    if (ui.pick || (ui.groove && ui.view < V_REV)) {   /* (0.10) the modes; Groove: its lane, and the way about */
+        const int rec = !ui.pick && (en_g_state[ui.glane & 3] == EN_GS_REC || en_g_state[ui.glane & 3] == EN_GS_DUB);
+        const char *box = ui.pick ? "MODES" : rec ? "REC" : "GROOVE";
+        const uint16_t bc = ui.pick ? K_ACC : rec ? K_ALERT : K_PAD;
+        const int32_t bw = text_w(&FONT_XS, box) + 12;
+        cv_round(236 - bw, 3, bw, 16, 4, bc);
+        cv_round(237 - bw, 4, bw - 2, 14, 3, K_BG);
+        text_c(236 - bw / 2, 4, &FONT_XS, box, bc);
+        if (msg) {
+            int32_t x = cv_text(8, 4, &FONT_XS, ui.msg[0], K_TEXT);
+            cv_text(x + 6, 4, &FONT_XS, ui.msg[1], ui.msg_alert ? K_ALERT : K_ACC);
+        } else if (ui.pick) {
+            cv_text(8, 4, &FONT_XS, "GLO twice: back", K_DIM);
+        } else {
+            int32_t x = cv_text(8, 4, &FONT_XS, G_LANE[ui.glane & 3], g_col(ui.glane & 3));
+            cv_text(x + 6, 4, &FONT_XS, "SEL held: mutes", K_DIM);
+        }
+        cv_blit(0, BAR_Y);
+        return;
+    }
     if (ui.ctl) {                                /* (0.9) the Controller mode: MIDI, and the way back */
         cv_round(192, 3, 42, 16, 4, K_PAD);
         cv_round(193, 4, 40, 14, 3, K_BG);
@@ -2376,7 +2696,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_SEL: L("ACTS"); L("THE CHORD, THE LOOP, THE ONE-SHOTS,"); L("THE ACTS (EFFECTS 2: SELECT)"); break;
     case B_FX: L("EFFECTS"); L("EACH INSTRUMENT'S OWN:"); L("SHIMMER, ECHO, DRIVE, PUNCH"); break;
-    case B_GLO: L("TWICE: CONTROLLER MODE"); L("KEYS, KNOBS, BUTTONS SEND MIDI"); L("TWICE AGAIN: BACK"); break;
+    case B_GLO: L("TWICE: THE MODES"); L("F STORYBOX, G GROOVE"); L("A CONTROLLER"); break;
     case B_EDIT: L("LEAD: THE KEYS PLAY A LEAD"); L("IN THE SCALE. KNOB 4: ITS OCTAVE"); L("AGAIN: BACK TO THE ACTS"); break;
     case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); L("TWICE: KEYS LEAD / ACTS"); break;
     case B_OCTDN: L("ANSWER: A STEP DOWN"); L("BOTH: ANSWER OFF"); break;
@@ -2832,6 +3152,102 @@ static void draw_ctrl(void)
     }
 }
 
+/* (0.10) Groove's lanes: each its whole loop across, the line where it is; the notes (the Drums': hats up top, the
+ * snare and the toms in the middle, the kick below); red while it records, grey while out, yellow while out or in
+ * waits for the bar. With the Drums picked (HOME: the lanes) their keys below, the ones down lit */
+static void g_lane_row(int l, int32_t y, int32_t h)
+{
+    const int sel = l == ui.glane, st = en_g_state[l], out = en_g_mute[l], pend = en_g_pend[l], rec = st == EN_GS_REC || st == EN_GS_DUB;
+    const uint16_t col = g_col(l), dim = out ? K_LINE : col;
+    const int32_t x0 = 54, w = 148, by = y + 4, bh = h - 8;
+    int len = st == EN_GS_REC ? (en_g_pos[l] / EN_GPPQ + 1 > 4 ? en_g_pos[l] / EN_GPPQ + 1 : 4) * EN_GPPQ : en_g_len[l];
+    int beats = len / EN_GPPQ, b, n, i;
+    const en_gev_t *ev = en_gevents(l, &n);
+    char t[8];
+    if (sel)
+        cv_round(0, y, 240, h, 5, K_PANEL);
+    if (rec || pend)
+        cv_round(0, y, 240, h, 5, rec ? K_ALERT : K_ACC), cv_round(1, y + 1, 238, h - 2, 4, sel ? K_PANEL : K_BG);
+    cv_text(5, y + 2, &FONT_XS, G_LANE[l], dim);
+    cv_text(5, y + h - 14, &FONT_XS, l != EN_GL_DRUMS ? "SOON" : st == EN_GS_REC ? "REC" : st == EN_GS_DUB ? "DUB" :
+                                     pend ? (out ? "IN" : "OUT") : out ? "OUT" : "", rec ? K_ALERT : pend ? K_ACC : K_DIM);
+    cv_rect(x0, by, w, bh, K_BG);
+    if (len <= 0 || st == EN_GS_EMPTY) {
+        cv_rect(x0, by + bh / 2, w, 1, K_LINE);
+        cv_text(206, y + h / 2 - 6, &FONT_XS, "-", K_DIM);
+        return;
+    }
+    if (st == EN_GS_REC)                         /* what's recorded so far */
+        cv_rect(x0, by, (int32_t)en_g_pos[l] * w / len, bh, mix(K_BG, K_ALERT, 4));
+    for (b = 1; b < beats; b++)
+        cv_rect(x0 + b * w / beats, by, 1, bh, b % 4 == 0 ? K_LINE : mix(K_BG, K_LINE, 7));
+    {
+        const int base = en_g_base[l] && st != EN_GS_REC ? en_g_base[l] : len, reps = len / (base > 0 ? base : len);
+        int r;
+        for (r = 0; r < (reps > 0 ? reps : 1); r++)
+            for (i = 0; i < n; i++) {
+                int32_t x, yy;
+                const int id = ev[i].note;
+                if (ev[i].hid == 1 || (int)ev[i].t + r * base >= len)
+                    continue;
+                x = x0 + ((int32_t)ev[i].t + r * base) * w / len;
+                yy = l == EN_GL_DRUMS ? (id >= 2 && id <= 5 ? by + 2 : id == 0 ? by + bh - 5 : by + bh / 2 - 2) : by + bh / 2 - 2;
+                cv_rect(x, yy - 1, 3, 4, out ? K_LINE : r ? mix(col, K_BG, 7) : col);
+            }
+    }
+    cv_rect(x0 + (int32_t)en_g_pos[l] * w / len, by - 2, 2, bh + 4, rec ? K_ALERT : out ? K_LINE : K_TEXT);
+    itoa_u((uint32_t)(st == EN_GS_REC ? en_g_pos[l] / EN_GPPQ : beats), t);
+    cv_text(206, y + 2, &FONT_XS, t, rec ? K_ALERT : K_TEXT);
+    cv_text(206, y + h - 14, &FONT_XS, st == EN_GS_REC ? "so far" : "beats", K_DIM);
+}
+static void draw_groove(void)
+{
+    int l;
+    if (ui.glane == EN_GL_DRUMS && ui.gmap) {
+        int i, wi = 0;
+        g_lane_row(EN_GL_DRUMS, 2, 34);
+        for (i = 0; i < NKEYS; i++) {            /* the whites, then the blacks over them */
+            if (key_black(i))
+                continue;
+            cv_round(8 + wi * 14, 42, 13, 58, 2, ui.keys >> i & 1u ? K_PULSE : mix(K_PANEL, K_TEXT, 9));
+            text_c(8 + wi * 14 + 7, wi & 1 ? 112 : 102, &FONT_XS, G_DRUM_AB[(int)G_DRUM[i]], K_DIM);   /* (staggered) */
+            wi++;
+        }
+        for (wi = 0, i = 0; i < NKEYS; i++) {
+            if (!key_black(i)) {
+                wi++;
+                continue;
+            }
+            cv_round(8 + wi * 14 - 5, 42, 9, 32, 2, ui.keys >> i & 1u ? K_PULSE : K_LINE);
+        }
+        if (ui.g_last >= 0)
+            text_c(120, 125, &FONT_B, G_DRUM_NAME[(int)ui.g_last], K_PULSE);
+        else
+            text_c(120, 127, &FONT_XS, "black keys: the same, softer", K_DIM);
+        return;
+    }
+    for (l = 0; l < EN_GL; l++)
+        g_lane_row(l, 2 + l * 35, 33);
+}
+static void draw_pick(void)                     /* (0.10) the modes */
+{
+    static const char *const N[3] = {"StoryBox", "Groove", "Controller"},
+                             *const D[3] = {"the stories, acts and one-shots", "live loops over the beat",
+                                            "everything sends MIDI; silent"};
+    static const char K[3][2] = {"F", "G", "A"};
+    int i;
+    for (i = 0; i < 3; i++) {
+        const int32_t y = 6 + i * 46;
+        const int here = i == ui.pick_from;
+        const uint16_t c = i == 0 ? K_ACC : i == 1 ? K_PAD : K_PULSE;
+        cv_round(6, y, 228, 42, 6, here ? K_PANEL : mix(K_BG, K_PANEL, 8));
+        cv_round(12, y + 7, 28, 28, 5, c);
+        text_c(26, y + 9, &FONT_B, K[i], K_BG);
+        cv_text(50, y + 4, &FONT_B, N[i], c);
+        cv_text(50, y + 24, &FONT_XS, here ? "(here now)" : D[i], K_DIM);
+    }
+}
+
 static void draw_shots(void)
 {
     int k, cur = tr.pending >= 0 ? tr.pending : tr.on ? tr.piece : proj.piece;
@@ -3171,7 +3587,7 @@ static int ring_focus(void)                      /* an instrument's page: its ri
 static void draw_main(void)
 {
     uint32_t h, i;
-    int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD ? 3 : ui.view == V_CTRL ? 14 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
+    int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD ? 3 : ui.view == V_CTRL ? 14 : ui.view == V_GROOVE ? 15 : ui.view == V_PICK ? 16 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
                ui.view == V_GARDEN ? 6 : ui.view == V_SETUP ? 7 : ui.view == V_SYSTEM ? 8 : ui.view == V_MIX ? 9 :
                ui.view == V_COLR ? 10 : ui.view == V_BT ? 11 : ui.view == V_SHOTS ? 12 : ui.view == V_VIZ ? 13 : 0;
     lead_trace_tick();
@@ -3245,6 +3661,17 @@ static void draw_main(void)
                  (uint32_t)plat_ble_state() | (uint32_t)plat_ble_connected() << 4 | (uint32_t)plat_ble_linked() << 5 |
                      (uint32_t)(plat_midi_out_room(TO_USB) > 0) << 6 | (uint32_t)ui.btn << 8);
         break;
+    case 15: {                                   /* (0.10) Groove */
+        int l;
+        h = hash(hash(h, en_g_tick / 6u), ui.keys | (uint32_t)ui.glane << 27 | (uint32_t)ui.gmap << 29);
+        for (l = 0; l < EN_GL; l++)
+            h = hash(h, (uint32_t)en_g_state[l] | (uint32_t)en_g_mute[l] << 3 | (uint32_t)en_g_pend[l] << 4 |
+                            (uint32_t)en_g_n[l] << 5 | (uint32_t)en_g_len[l] << 16 | (uint32_t)(en_g_glow[l] > 0.5f) << 31);
+        h = hash(h, (uint32_t)(ui.g_last + 1) | (uint32_t)en_playing << 8 | (uint32_t)(ui.btn >> B_SEL & 1u) << 9);
+        break;
+    }
+    case 16:
+        break;
     case 13:                                     /* (0.8.25) the Visualizer: about 12 frames a second (each pixel
                                                   * worked out: the main loop's time kept for the rest) */
         h = hash(h, plat_ms() / 80u);
@@ -3301,6 +3728,8 @@ static void draw_main(void)
     case 12: draw_shots(); break;
     case 13: draw_viz(); break;
     case 14: draw_ctrl(); break;
+    case 15: draw_groove(); break;
+    case 16: draw_pick(); break;
     default:
         if (ring_focus() >= 0)                   /* (0.7: an instrument's page, every instrument's strips, its own bright) */
             draw_inst_strips(ring_focus());
@@ -3379,6 +3808,24 @@ static int breath(void)                          /* lit, then fading down to dar
 static void leds(void)
 {
     uint32_t b = 0, k = 0, km = 0, kd = 0, i, ap = lead_pool(), db, play = 1u << B_PLAY;
+    if (ui.pick || ui.groove) {                  /* (0.10) the modes, Groove: GLO lit; Groove: PLAY while it plays, REC while
+                                                  * the lane records, the keys down */
+        const int st = en_g_state[ui.glane & 3];
+        b = 1u << B_GLO;
+        if (ui.groove) {
+            if (en_playing)
+                b |= play;
+            if (st == EN_GS_REC || st == EN_GS_DUB)
+                b |= 1u << B_REC;
+            b |= ui.btn & ~play;
+            for (i = 0; i < EN_NFX; i++)
+                if ((ui.fx_held | ui.fx_latch) >> i & 1u)
+                    b |= 1u << FX_BTN[i];
+        }
+        plat_lights(proj.leds ? b : 0u, proj.leds ? ui.keys : 0u, 0u, 0u, 0);
+        plat_lights_mid(0, 0);
+        return;
+    }
     if (ui.ctl) {                                /* (0.9) the Controller mode: GLO lit (the way out); what is down lit */
         b = proj.leds ? (1u << B_GLO | ui.btn) & ~play : 0u;
         plat_lights(b, proj.leds ? ui.keys : 0u, 0u, 0u, 0);

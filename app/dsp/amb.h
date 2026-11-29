@@ -165,6 +165,28 @@ extern volatile uint8_t en_pulse_rest;         /* the pulse is sitting a few bar
 extern volatile uint8_t en_pad_note[EN_NPAD];  /* the note each voice sings now (MIDI) */
 extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 
+/* (0.10) Groove mode: live loops played on the keys over one clock; the story's own parts rest. Four lanes, each its
+ * own length (1 .. 64 beats): Chords, Keys, Bass, Drums. Recorded as notes (96 to a beat), not sound */
+#define EN_GL 4
+enum { EN_GL_CHORDS, EN_GL_KEYS, EN_GL_BASS, EN_GL_DRUMS };
+#define EN_GPPQ 96
+enum { EN_GREC, EN_GCLEAR, EN_GUNDO, EN_GREDO };   /* en_grec's commands: REC (start, close, overdub, stop) ... */
+enum { EN_GS_EMPTY, EN_GS_PLAY, EN_GS_REC, EN_GS_DUB };
+typedef struct { uint16_t t, dur; uint8_t note, vel, pass, hid; } en_gev_t;   /* hid: 1 undone, 2 just played */
+#define EN_GDRUMS 11                           /* the Drums lane's sounds: kick, snare, hat, open hat, shaker, ride,
+                                                * toms low / mid / high, bell low / high */
+void en_groove(int on);
+void en_gnote(int lane, int note, int vel, int on);   /* a key: heard now, recorded when the lane records */
+void en_grec(int lane, int cmd);
+void en_glen(int lane, int beats);             /* 0: Auto (as long as you play) */
+void en_gmute(int lane);                       /* out / in, on the next bar */
+void en_gquant(int q);                         /* 0 off, 1 light, 2 tight */
+const en_gev_t *en_gevents(int lane, int *n);
+extern volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];
+extern volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
+extern volatile uint32_t en_g_tick;            /* ticks since PLAY (96 a beat) */
+extern volatile float en_g_glow[EN_GL];        /* a lane just played a note */
+
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */
 int en_scale(uint32_t pool, int *steps);       /* the pool's pitch classes (relative), ascending; count */

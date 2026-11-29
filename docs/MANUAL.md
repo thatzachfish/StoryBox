@@ -98,7 +98,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | HOME | Opens the Garden page, for the whole garden. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. |
 | FX | Opens the Space page. The lit button shows which page you're on. |
-| GLO | (0.9) Twice: the Controller mode (below). Once does nothing. |
+| GLO | (0.10) Twice: the modes: F StoryBox, G Groove, A Controller (below). Once does nothing. |
 | SELECT | Turns to the previous or next page. To change the tempo from any page, hold HOME and turn SELECT. |
 | ALGORITHM | Picks the mode: Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, or pentatonic major or minor. It loads the mode's scale. Once you change the scale with the keys, it's Custom. |
 | PRESETS | The next or previous act of the story, on the next phrase (StoryBox 0.6.1). |
@@ -379,7 +379,7 @@ MIDI comes in over USB and the TRS jack, and goes out over USB.
 
 ### Controller mode (0.9): play Loopy Pro (or anything) from the FM-1
 
-Tap **GLO twice** to enter it, and twice again to leave. While it is on, StoryBox rests and makes no
+Tap **GLO twice**, then **A** (0.10: GLO twice opens the modes), to enter it; GLO twice again to leave (F: StoryBox). While it is on, StoryBox rests and makes no
 sound at all (speaker, headphones, USB and Bluetooth audio silent), and everything on the panel
 sends MIDI, over USB and over Bluetooth MIDI at once, to whatever listens:
 
@@ -401,6 +401,29 @@ PRESETS' and ALGORITHM's values, the keys held, and the last message sent.
 - Bluetooth MIDI: connect the FM-1 in Loopy Pro (Settings, MIDI, Bluetooth MIDI devices). BT MIDI
   ON on the screen means Loopy is listening; BT LINKED means connected but not yet listening.
 - StoryBox's clock stops while it rests: in Controller mode, Loopy keeps its own tempo.
+
+### Groove mode (0.10): live loops
+
+GLO twice opens the modes; **G** is Groove. It takes the story's key, tempo and sounds, and starts from silence
+(the story rests). Four lanes, each its own loop and length, all on one clock: Chords, Keys, Bass, Drums. **So far
+the Drums lane plays**; the other three come next.
+
+| Control | In Groove |
+| --- | --- |
+| PRESETS | Picks the lane; the keys play it |
+| The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
+| REC | Records the lane. Again: the loop closes on the nearest beat (or by itself at a Length set). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
+| EDIT | Undoes the last pass; held: redo |
+| PLAY | Starts or stops everything (the loops from their tops) |
+| KNOB 1-4 | Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Kit, Swing |
+| SELECT | Tempo |
+| ALGORITHM | Quantize: Off, Light (halfway to the sixteenth; at first), Tight |
+| SEL held | The keys are StoryBox's mutes: F#4 Chords, G#4 Keys, A#4 Bass, C#5 Drums. Out and in land on the next bar |
+| HOME | The Drums' key map, or the four lanes |
+| ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
+| GLO twice | The modes (F: back to StoryBox) |
+
+The loops stay while the FM-1 is on, through trips to StoryBox and back; saving them comes in a later build.
 
 ### Argo 3 (0.9.2): hip-hop sounds, and three stories rebuilt round them
 

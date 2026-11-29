@@ -1,0 +1,73 @@
+# (0.10) Groove: GLO twice, the modes; G: Groove (the story rests); the Drums lane: Length 4, REC, four hits, it
+# closes itself and plays; an overdub, undone; SEL held + C#5: out on the bar; REC held: cleared; GLO twice, F: back
+wait 300
+listen
+tap GLO
+wait 100
+tap GLO
+wait 100
+said MODES PICK ONE
+expect view 17
+shot modes.png
+tapkey 2
+wait 100
+said GROOVE
+expect view 16
+expect groove 1
+spin K2 4
+wait 200
+tap REC
+wait 100
+tapkey 0
+wait 600
+tapkey 2
+wait 600
+tapkey 0
+wait 600
+tapkey 2
+wait 3500
+expect gstate 1
+expect gnotes 4
+expect gbeats 4
+shot groove_drums.png
+tap HOME
+wait 300
+shot groove_lanes.png
+tap HOME
+tap REC
+expect gstate 3
+wait 300
+tapkey 4
+wait 300
+tapkey 4
+wait 300
+tap REC
+expect gstate 1
+expect gnotes 6
+tap EDIT
+wait 300
+shot groove_undo.png
+press SEL
+wait 50
+key 20 down
+wait 50
+key 20 up
+release SEL
+wait 3200
+expect gmute 1
+press REC
+wait 1000
+release REC
+wait 200
+expect gstate 0
+expect gnotes 0
+tap GLO
+wait 100
+tap GLO
+wait 100
+expect view 17
+tapkey 0
+wait 100
+said STORYBOX
+expect view 0
+expect groove 0
