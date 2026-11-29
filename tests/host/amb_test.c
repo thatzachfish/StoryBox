@@ -274,6 +274,8 @@ int main(void)
             float prev = 0.0f;
             double dd = 0.0, ee = 0.0;
             en_init();
+            en_seed(12345u);                     /* (0.9: the same notes for each, so only the tone differs: the dice
+                                                  * left by the tests before made this a matter of luck) */
             en_set(P_PAD, 0);
             en_set(P_BASS, 0);
             en_set(P_PULSE, 0);

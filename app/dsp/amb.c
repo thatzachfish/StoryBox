@@ -90,11 +90,12 @@ static const struct {
         {45, 10, 10, 0, 12, 15, 85, 0, 20, 5, 60, 88, 15, 85, 5, 35, 0, 1, 48, 2, 6, -1, 1, -1, 50, 10, 0, 40, 100, 0, 0, 50, 2, 40, 30, 40, 0, 0, 0}}, {0}, 2, {0}, {0}},
     /* (0.8.20) Palm Wine: Afro-folk, after West Africa's palm-wine music and highlife, in G (Mixolydian), 116: the
      * kalimba's bright lines, the Round bass, the Highlife kit: its bell's timeline, the
-     * shaker, the kick on one and three. Sunrise, Gathering, Dance (busier, a turnaround), Embers (easing down) */
+     * shaker, the kick on one and three. Sunrise, Gathering, Dance (busier, a turnaround), Embers (easing down).
+     * (0.9) Gathering and Dance: a highlife band's horns, riffing, in the organ's place */
     {"Palm Wine", {"Sunrise", "Gathering", "Dance", "Embers"}, {
         {35, 62, 58, 60, 50, 45, 25, 68, 30, 1, 35, 50, 60, 30, 60, 55, 0, 1, 116, 7, 4, 0, 3, 0, 5, 30, 10, 70, 10, 0, 0, 50, 1, 40, 50, 10, 0, 80, 5},
-        {38, 65, 62, 68, 55, 45, 25, 72, 30, 1, 35, 50, 62, 30, 60, 55, 0, 1, 116, 7, 4, 0, 3, 0, 5, 30, 10, 72, 10, 0, 0, 55, 1, 40, 50, 10, 0, 80, 5},
-        {40, 68, 66, 76, 62, 55, 20, 80, 30, 1, 35, 50, 66, 25, 64, 62, 0, 1, 116, 7, 4, 0, 3, 0, 5, 35, 10, 80, 10, 0, 0, 66, 1, 40, 50, 10, 0, 80, 5},
+        {38, 65, 62, 68, 55, 45, 25, 72, 30, 1, 35, 50, 62, 40, 60, 55, 0, 1, 116, 7, 4, 0, 4, 0, 5, 30, 10, 72, 10, 0, 0, 55, 1, 40, 50, 10, 0, 80, 5},
+        {40, 68, 66, 76, 62, 55, 20, 80, 30, 1, 35, 50, 66, 35, 64, 62, 0, 1, 116, 7, 4, 0, 4, 0, 5, 35, 10, 80, 10, 0, 0, 66, 1, 40, 50, 10, 0, 80, 5},
         {45, 60, 55, 52, 45, 40, 30, 60, 35, 1, 45, 60, 56, 40, 55, 50, 0, 1, 112, 7, 4, 0, 3, 0, 5, 30, 10, 62, 10, 0, 0, 45, 1, 40, 50, 10, 0, 80, 5}},
         {"G:2 C:2 D:2 C:2", "G:2 Em:2 C:2 D:2", "C:1 D:1 G:2 C:1 D:1 G:2", "Em:2 C:2 G:2 D:2"},
         7, {"G5 B5 D6", "D5 E5 G5 A5 B5"}, {"Call", "Run"}},
@@ -140,14 +141,15 @@ static const struct {
         {75, 20, 70, 0, 15, 20, 70, 0, 35, 4, 72, 92, 20, 85, 20, 40, 0, 1, 60, 9, 5, -1, 1, -1, 40, 20, 0, 0, 30, 40, 1, 50, 7, 50, 35, 70, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 70}},
         {"Am:2 C:2 Am:2 Em:2", "Am:2 F:2 Dm:2 E7:2", "Am:2 Em:2 F:2 E7:2", "Am:4 Em:4 Fmaj7:4 Em:4"},
         9, {"~A3", "A3 E4 A4 C5 B4 A4"}, {"Buzz", "The web"}},
-    /* Intermission: a head-nodding boom-bap groove in C minor (Dorian), 90 bpm, swung; the backbeat kit, Structure
-     * up (the beat locked in), the kick on the off-beats, ghost snares and fills; a Rhodes, vibes, a bass leaning on
-     * the fifth. Lights Up, Lobby, Snack Bar (busier), Last Call (calling everyone back) */
+    /* Intermission: a head-nodding boom-bap groove in C minor (Dorian), 90 bpm, swung; Structure up (the beat locked
+     * in), the kick on the off-beats, ghost snares and fills; vibes, a bass leaning on the fifth. Lights Up, Lobby,
+     * Snack Bar (busier), Last Call (calling everyone back). (0.9) Lights Up and Lobby: a Rhodes on the dusty Backbeat
+     * (Lobby the Thump bass); Snack Bar and Last Call: the horns and the Boom bap kit (Last Call's horns held longer) */
     {"Intermission", {"Lights Up", "Lobby", "Snack Bar", "Last Call"}, {
         {45, 30, 55, 55, 30, 45, 30, 55, 35, 1, 40, 55, 45, 40, 50, 35, 0, 1, 90, 0, 1, 0, 0, 0, 10, 45, 40, 60, 30, 0, 0, 50, 4, 40, 45, 15, 0, 85, 1},
         {50, 50, 60, 62, 45, 55, 25, 65, 40, 1, 40, 55, 55, 40, 60, 45, 0, 1, 90, 0, 1, 0, 0, 0, 10, 50, 40, 65, 30, 0, 0, 50, 4, 40, 45, 15, 0, 85, 1},
-        {50, 55, 65, 68, 55, 65, 20, 75, 45, 1, 40, 55, 60, 35, 65, 55, 0, 1, 92, 0, 1, 0, 0, 0, 10, 55, 45, 70, 35, 10, 0, 50, 4, 40, 50, 15, 0, 75, 1},
-        {55, 45, 45, 40, 30, 50, 35, 40, 50, 2, 50, 65, 45, 50, 50, 40, 0, 1, 88, 0, 1, 0, 0, 0, 15, 40, 35, 50, 30, 0, 0, 50, 4, 40, 45, 15, 0, 85, 1}},
+        {50, 55, 65, 68, 55, 65, 20, 75, 45, 1, 40, 55, 60, 40, 65, 55, 0, 1, 92, 0, 1, 0, 4, 0, 10, 55, 45, 70, 35, 10, 0, 50, 4, 40, 50, 15, 0, 75, 6},
+        {55, 45, 45, 40, 30, 50, 35, 40, 50, 2, 50, 65, 45, 55, 50, 40, 0, 1, 88, 0, 1, 0, 4, 0, 15, 40, 35, 50, 30, 0, 0, 50, 4, 40, 45, 15, 0, 85, 6}},
         {"Cm7:2 Fm7:2", "Cm7:2 Fm7:2 Abmaj7:2 G7:2", "Fm7:2 Bb7:2 Ebmaj7:2 Abmaj7:1 G7:1", "Abmaj7:2 G7:2"},
         0, {"C6 G5", "C3 C3 Eb4 G4 Bb4", "C4"}, {"Chime", "Curtain", "Bell"}},   /* (0.8.6: and a bell) */
     /* Post Show: Intermission's family, jazzy and bright (0.5: major sevenths, nothing scary): F major, swung; a Rhodes,
@@ -162,13 +164,14 @@ static const struct {
         {"F:2 Bb:2 F:2 C:2", "Fmaj7:2 Am7:2 Bbmaj7:2 C7:2", "Bbmaj7:2 Ebmaj7:2 Fmaj7:2 Dbmaj7:1 C7:1",
          "Fmaj7:2 Bbmaj7:2 Gm7:2 C7:2"},
         5, {"F5 A5 C6", "F3 C4 F4 A4 C5", "F4"}, {"Fanfare", "Bow", "Bell"}},   /* (0.8.6: and a bell) */
-    /* (0.8.14) Rooftop: lo-fi hip hop in F minor (Dorian), 80 bpm, lazy and swung: the backbeat kit, a Rhodes, a sub
-     * bass, vibes and a kalimba; Dusk, Cypher (busier), Rain (softer, more room), Late Night */
+    /* (0.8.14) Rooftop: lo-fi hip hop in F minor (Dorian), 80 bpm, lazy and swung; vibes and a kalimba. (0.9, rebuilt
+     * round Argo 3's sounds) Dusk: a Rhodes over the Boom bap kit and the Thump bass; Cypher (busier) and Late Night:
+     * the horns' riffs; Rain (softer, more room): the Rhodes, the dusty Backbeat and the Sub, a breather */
     {"Rooftop", {"Dusk", "Cypher", "Rain", "Late Night"}, {
-        {55, 40, 55, 58, 30, 35, 30, 50, 40, 2, 50, 65, 35, 45, 45, 40, 0, 1, 80, 5, 1, 0, 0, 0, 15, 35, 60, 55, 15, 0, 0, 50, 1, 40, 45, 15, 0, 85, 1},
-        {55, 50, 60, 66, 45, 45, 25, 68, 40, 2, 45, 60, 40, 40, 55, 50, 0, 1, 84, 5, 1, 0, 0, 0, 10, 40, 60, 60, 15, 0, 0, 55, 1, 40, 45, 15, 0, 85, 1},
+        {55, 40, 55, 58, 30, 35, 30, 50, 40, 2, 50, 65, 35, 45, 45, 40, 0, 1, 80, 5, 1, 0, 0, 0, 15, 35, 60, 55, 15, 0, 0, 50, 1, 40, 45, 15, 0, 85, 6},
+        {55, 50, 60, 66, 45, 45, 25, 68, 40, 2, 45, 60, 40, 45, 55, 50, 0, 1, 84, 5, 1, 0, 4, 0, 10, 40, 60, 60, 15, 0, 0, 55, 1, 40, 45, 15, 0, 85, 6},
         {60, 45, 55, 50, 35, 40, 35, 45, 50, 3, 60, 75, 30, 55, 40, 40, 0, 1, 78, 5, 1, 0, 0, 0, 15, 30, 55, 45, 15, 10, 0, 45, 1, 40, 45, 15, 0, 80, 1},
-        {55, 55, 58, 60, 40, 45, 30, 58, 45, 2, 55, 70, 38, 45, 50, 45, 0, 1, 82, 5, 1, 0, 0, 0, 15, 35, 60, 55, 15, 5, 0, 50, 1, 40, 45, 15, 0, 85, 1}},
+        {55, 55, 58, 60, 40, 45, 30, 58, 45, 2, 55, 70, 38, 50, 50, 45, 0, 1, 82, 5, 1, 0, 4, 0, 15, 35, 60, 55, 15, 5, 0, 50, 1, 40, 45, 15, 0, 85, 6}},
         {"Fm7:2 Bbm7:2", "Fm7:2 Bbm7:2 Ebmaj7:2 Dbmaj7:2", "Dbmaj7:2 C7:2 Fm7:4", "Bbm7:2 Eb7:2 Abmaj7:2 Dbmaj7:1 C7:1"},
         5, {"F5 Ab5 C6 Eb6", "C4 Eb4 F4 Ab4 C5"}, {"Keys", "Climb"}},
 };
@@ -353,10 +356,15 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
     for (p = P_HVSHIM; p < P_NPARAMS; p++)       /* (0.8's: not in the recipes, their defaults) */
         par[p] = PARAMS[p].def;
     par[P_MSOUND] = STORY_MEL[i / EN_NACT][i % EN_NACT];
-    {   /* each story's bass sound (0.5: the bass octave's place): Round, Upright, Synth, Sub */
-        static const uint8_t SBASS[EN_NSTORY] = {1, 3, 0, 1, 0, 0, 1, 1, 1, 3};   /* (Fast and Slow, 4: Round; 0.8.14: Warehouse (0.8.20 Palm Wine)
-                                                                                * Acid, Rooftop Sub) */
-        par[P_BSOUND] = SBASS[i / EN_NACT];
+    {   /* each act's bass sound (0.5: the bass octave's place): Round, Upright, Synth, Sub, Acid, Thump (0.9: an act's
+         * own, not only the story's) */
+        static const uint8_t SBASS[EN_NSTORY][EN_NACT] = {
+            {1, 1, 1, 1}, {3, 3, 3, 3}, {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1, 1, 1},
+            {1, 5, 5, 1},                        /* (0.9) Intermission: the upright, Thump in Lobby and Snack Bar */
+            {1, 1, 1, 1},
+            {5, 5, 3, 5},                        /* (0.9) Rooftop: Thump, the Sub for Rain */
+        };
+        par[P_BSOUND] = SBASS[i / EN_NACT][i % EN_NACT];
     }
     {   /* each story's instrument effects: Shimmer, the melody's Echo, Drive, Punch (0.7, Crush's place) */
         static const int8_t SFX[EN_NSTORY][4] = {
@@ -2669,6 +2677,7 @@ static float hnoise(void)
     horn_seed = horn_seed * 1664525u + 1013904223u;
     return (float)(int32_t)horn_seed * (1.0f / 2147483648.0f);
 }
+static float hrand(void) { return hnoise() * 0.5f + 0.5f; }   /* (the horns' own dice: the music's untouched) */
 static void horn_hit(float vel, float len, int off, int fall)   /* len: sixteenths */
 {
     static const float PAN[NHORN] = {-0.45f, 0.4f, -0.1f, 0.2f, 0.0f};
@@ -2687,11 +2696,11 @@ static void horn_hit(float vel, float len, int off, int fall)   /* len: sixteent
         horn[k].inc = mtof((float)n) * (1.0f / EN_SR);
         horn[k].det = 1.0f + (0.0018f + 0.0007f * (float)k) * (k & 1 ? 1.0f : -1.0f);
         horn[k].scoop = 1.0f;
-        horn[k].amp = vel * (0.85f + 0.15f * frand()) * (k == 4 ? 0.9f : 1.0f);
+        horn[k].amp = vel * (0.85f + 0.15f * hrand()) * (k == 4 ? 0.9f : 1.0f);
         horn[k].env = 0.0f;
         horn[k].t = 0;
-        horn[k].len = (int32_t)(secs * (0.92f + 0.16f * frand()) * EN_SR);
-        horn[k].wait = sw + (int32_t)(frand() * 0.008f * EN_SR);   /* (swung; a hair off each other) */
+        horn[k].len = (int32_t)(secs * (0.92f + 0.16f * hrand()) * EN_SR);
+        horn[k].wait = sw + (int32_t)(hrand() * 0.008f * EN_SR);   /* (swung; a hair off each other) */
         horn[k].fall = fall ? 1.0f : 0.0f;
         horn[k].pan = PAN[k];
         horn[k].on = 1;
@@ -2716,7 +2725,7 @@ static void horn_step(void)                     /* each sixteenth, while Horns i
     int p, k;
     if (bar_pos == 0 && (en_barno & 1u) == 0u) {  /* a new riff each two bars; quiet ones rest a phrase now and then */
         const float e = (energy + 1.0f) * 0.5f;
-        horn_fig = frand() < 0.18f * (1.0f - e) ? -1 : (int8_t)irand(4 + (int)(e * 4.0f));
+        horn_fig = hrand() < 0.18f * (1.0f - e) ? -1 : (int8_t)(int)(hrand() * (float)(4 + (int)(e * 4.0f)));
     }
     if (horn_fig < 0 || !en_playing || bd || par[P_PAD] <= 0 || en_bar_len != 16)
         return;
@@ -2726,7 +2735,7 @@ static void horn_step(void)                     /* each sixteenth, while Horns i
         if (!h->len)
             break;
         if (h->step == p)
-            horn_hit((float)h->vel * 0.01f * (0.9f + 0.15f * frand()), (float)h->len, p & 1, h->fall && frand() < 0.6f);
+            horn_hit((float)h->vel * 0.01f * (0.9f + 0.15f * hrand()), (float)h->len, p & 1, h->fall && hrand() < 0.6f);
     }
 }
 static void render_horns(uint32_t n)

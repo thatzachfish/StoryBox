@@ -402,6 +402,24 @@ PRESETS' and ALGORITHM's values, the keys held, and the last message sent.
   ON on the screen means Loopy is listening; BT LINKED means connected but not yet listening.
 - StoryBox's clock stops while it rests: in Controller mode, Loopy keeps its own tempo.
 
+### Argo 3 (0.9.2): hip-hop sounds, and three stories rebuilt round them
+
+Three new sounds, each a new choice on a knob you have:
+- **Thump** (Bass page, Sound): an 808's bass. Each kick strikes it, knocking in from above the note, then it booms
+  an octave down and fades until the next.
+- **Boom bap** (Drums page, Kit 6): a big hard kick, a fat cracking snare with a clap under it, dusty hats, the boom-bap
+  pattern laid well back, through a grittier sampler (22 kHz, 12 bits) with a soft record crackle.
+- **Horns** (Pad page, Sound): a small horn section (two trumpets and a sax on the chord, a trombone on its root)
+  playing two-bar riffs instead of a held pad: pushes on the swung off-beats, short ghosts, notes held across the beat,
+  some falling away at the end. A new riff every two bars, busier with Energy; Swell sets how long the notes ring.
+
+The stories (your saved changes to these three are set back to their new recipes):
+- **Rooftop**: Dusk a Rhodes over Boom bap and Thump; Cypher and Late Night the horns; Rain the Rhodes, the dusty
+  Backbeat and the Sub, a breather.
+- **Intermission**: Lights Up and Lobby a Rhodes on the Backbeat (Lobby with Thump); Snack Bar and Last Call the horns
+  on Boom bap (Last Call's held longer).
+- **Palm Wine**: Gathering and Dance a highlife band's horns in the organ's place.
+
 ### Screen reader
 
 AMB-1 can tell a screen reader what its screen shows. Connect the FM-1 by USB, open
