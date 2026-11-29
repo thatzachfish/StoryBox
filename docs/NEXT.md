@@ -312,3 +312,11 @@ Of four sketches (Bloom, Tide, Ripples, Drift) he chose Tide: layered waves, bas
 the melody the bright crest. Knobs: K1 Gravity (the down direction turns; the water sloshes and settles, fluid), K2
 Tide level (the layers low with sky above .. high, flooding the screen), K3 Sky (palettes Dawn, Dusk, Night, Deep sea,
 Ember), K4 Glow (the crests lit by the music). Mockup: the "StoryBox Visualizer" canvas, frame "Tide, with knobs".
+
+## For later (Zach, 2026-11-28)
+
+- The PRESETS knob in StoryBox mode: Zach doesn't use it (it steps the acts). Up for grabs as a control
+  knob of some kind; decide what with him. (In Controller mode it already sends CC 24.)
+- GLO is now Controller mode only (twice); a single tap does nothing.
+- Next in the plan: the hip-hop sounds (thick thumpy bass, boom-bap kit, horn stabs), then Groove mode (live
+  loop recording over the beat, each layer its own length 1..64 beats, own voices, tap mutes on the bar, undo).
