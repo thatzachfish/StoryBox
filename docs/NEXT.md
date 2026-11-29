@@ -286,13 +286,13 @@ place in the bar (it had played every note at the first's velocity).
 Zach: Throw really nice, Harmony good but its Third not; Repeat and Glitch/Shuffle sound alike: Tape Stop in Repeat's
 place (LFO). Built: Tape Stop (Stop, Start, Scratch, Mix); Harmony's Third became Shimmer (and All lost its third).
 
-## Theseus (2026-11-23)
+## Argo (2026-11-23)
 Zach: replace the original AMB-01 parts one by one with better, more custom ones, until only new code remains. First:
 the melody voices (too thin, too clean/digital, too fake; he wants real instruments in a room). 0.8.17: all eight
 rebuilt as modal instruments (measured mode ratios, a mallet's or pick's knock, a body, beating twins). Next
 candidates: the pad (Rhodes, Voices, Strings, Organ), the bass, the drums, the reverb.
 
-0.8.18, Theseus 2, the drums (Zach: Backbeat/Bright and Brushes/Lounge matter most; the sounds and too few drums;
+0.8.18, Argo 2, the drums (Zach: Backbeat/Bright and Brushes/Lounge matter most; the sounds and too few drums;
 a real kit in a room, and dusty sampled breaks): kick, snare, hats rebuilt; a ride (Lounge's time), a shaker (Backbeat,
 Bright), toms (half the fills on Backbeat, Brushes, Lounge); Soft, Brushes, Lounge in a room; Backbeat through an
 SP-1200's 12 bits at 26 kHz, Bright lightly saturated.
