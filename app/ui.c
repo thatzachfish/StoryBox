@@ -965,7 +965,7 @@ static void ctl_input(uint32_t btn, uint32_t keys)   /* (0.9) the Controller mod
 }
 
 /* (0.10.6) Groove's Sound knob: the lane's own sounds, then Saw, Square, PWM */
-static const char *const G_SYN_NAME[3] = {"Saw", "Square", "PWM"};
+static const char *const G_SYN_NAME[4] = {"Saw", "Square", "PWM", "Whine"};
 static const char *const G_LRATE_NAME[10] = {"Free", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T"};
 static const char *const G_LSHAPE_NAME[5] = {"Smooth", "Ramp up", "Ramp dn", "Square", "Random"};
 static const char *const G_LTGT_NAME[4] = {"Filter", "Volume", "Pitch", "Pan"};
@@ -1033,7 +1033,7 @@ static void knob_range(int k, int *lo, int *hi)
               k == K_ACT ? EN_NACT - 1 : k == K_TIMER ? 4 : k == K_ANSWER ? 100 : k == K_BTDEV ? (bt.n ? bt.n - 1 : 0) :
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
               k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 :
-              k == K_GSND ? g_own_n(ui.glane & 3) + 2 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
+              k == K_GSND ? g_own_n(ui.glane & 3) + 3 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
               k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : 0;
     }
 }
@@ -1076,7 +1076,7 @@ static void knob_text(int k, char *b)
         if (v < n)
             en_param_text(g_own_p(l), v, b);
         else
-            cpy(b, G_SYN_NAME[v - n < 3 ? v - n : 0]);
+            cpy(b, G_SYN_NAME[v - n < 4 ? v - n : 0]);
     } else if (k == K_LRATE || k == K_LSHAPE || k == K_LTGT) {
         cpy(b, k == K_LRATE ? G_LRATE_NAME[v < 10 ? v : 0] : k == K_LSHAPE ? G_LSHAPE_NAME[v < 5 ? v : 0] : G_LTGT_NAME[v & 3]);
     } else if (k == K_GCUT || k == K_LAMT) {

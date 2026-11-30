@@ -181,7 +181,7 @@ void en_grec(int lane, int cmd);
 void en_glen(int lane, int beats);             /* 0: Auto (as long as you play) */
 void en_gmute(int lane);                       /* out / in, on the next bar */
 void en_gquant(int q);
-void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Saw, 2 Square, 3 PWM), 1 cutoff,
+void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Saw, 2 Square, 3 PWM, 4 Whine), 1 cutoff,
                                                   * 2 LFO speed (0 Free, 1 4 bars .. 9 1/16T), 3 amount, 4 shape, 5 moves */                         /* 0 off, 1 light, 2 tight */
 const en_gev_t *en_gevents(int lane, int *n);
 extern volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];

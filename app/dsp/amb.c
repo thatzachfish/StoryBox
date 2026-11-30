@@ -4356,7 +4356,9 @@ static void render_drums(uint32_t n)
             dust_lp[1] += (dust_h[1] - dust_lp[1]) * (bb ? 0.5f : kit == 1 ? 0.62f : 0.85f);
             l = fm_tanhf(dust_lp[0] * (bb ? 2.1f : 1.6f)) * (bb ? 0.58f : 0.68f);
             r = fm_tanhf(dust_lp[1] * (bb ? 2.1f : 1.6f)) * (bb ? 0.58f : 0.68f);
-            if (bb && en_playing && mg[3] > 0.01f) {   /* the record: a soft hiss, a crackle now and then */
+            if (bb && en_playing && mg[3] > 0.01f       /* the record: a soft hiss, a crackle now and then; (0.10.8) in
+                                                  * Groove only under a drum loop playing (not in the silence) */
+                && (!en_g_on || ((en_g_state[EN_GL_DRUMS] == EN_GS_PLAY || en_g_state[EN_GL_DRUMS] == EN_GS_DUB) && !en_g_mute[EN_GL_DRUMS]))) {
                 const float hs = dnoise() * 0.0035f;
                 float c = 0.0f;
                 if ((noise >> 19) == 0u)          /* (~5 pops a second) */
@@ -5954,7 +5956,7 @@ static void g_setting(int l, int what, int v)
         int i;
         if (l == EN_GL_DRUMS)
             break;
-        gsyn_w[l] = (uint8_t)(v > 3 ? 3 : v);
+        gsyn_w[l] = (uint8_t)(v > 4 ? 4 : v);
         for (i = 0; i < NSYN; i++)               /* (a sound changed: its held notes let go) */
             if (syn[i].lane == l)
                 syn[i].held = 0;
@@ -5972,10 +5974,12 @@ static void syn_on(int l, int note, float vel)
     int i, k = -1, legato = 0;
     syn_t *v;
     for (i = 0; i < NSYN; i++)                   /* the bass: its one voice; the others: this note again */
-        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || syn[i].note == note))
+        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || gsyn_w[l] == 4 || syn[i].note == note))
             k = i;
     if (k >= 0 && l == EN_GL_BASS && syn[k].held && syn[k].amp > 0.05f)
         legato = 1;
+    if (k >= 0 && gsyn_w[l] == 4 && syn[k].amp > 0.05f)
+        legato = 2;                              /* (0.10.8) the Whine: one voice, sliding to each note while it sounds */
     for (i = 0; i < NSYN && k < 0; i++)
         if (!syn[i].on)
             k = i;
@@ -5985,11 +5989,13 @@ static void syn_on(int l, int note, float vel)
                 k = i;
     v = &syn[k];
     v->inc_t = mtof((float)note) * (1.0f / EN_SR);
-    if (!legato || par[P_GLIDE] < 2)
+    if (!legato || (legato == 1 && par[P_GLIDE] < 2))
         v->inc = v->inc_t;
     if (!v->on || v->lane != l) {
         v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = v->gh = 0.0f, v->amp = 0.0f;
     }
+    if (gsyn_w[l] == 4)
+        v->gh = 0.0f;                            /* (the Whine's vibrato: waits, then swells, each note) */
     if (!legato) {
         v->fenv = 1.0f;
         v->att = 1;
@@ -6093,6 +6099,11 @@ static void render_syn(int l, uint32_t n)
     const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f));
     const float gk = par[P_GLIDE] > 1 ? 1.0f - fm_expf(-1.0f / ((0.005f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : 1.0f;
     const int w = gsyn_w[l];
+    /* (0.10.8) the Whine (West Coast's lead, a Minimoog's): held whole, its own slide (90 ms, longer by Glide), a
+     * lighter filter envelope */
+    const float sus = w == 4 ? 1.0f : SUS[li], krr = w == 4 ? 1.0f - fm_expf(-1.0f / (0.14f * EN_SR)) : kr;
+    const float fa = w == 4 ? 0.4f : FA[li];
+    const float gw = w == 4 ? 1.0f - fm_expf(-1.0f / ((0.09f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : gk;
     int i;
     for (i = 0; i < NSYN; i++) {
         syn_t *v = &syn[i];
@@ -6106,15 +6117,24 @@ static void render_syn(int l, uint32_t n)
             float x, inc;
             if (!(j & 31u)) {                    /* the filter's corner, every 32 samples */
                 const float lv = la > 0.0f ? glfo_v0[l] + (glfo_v1[l] - glfo_v0[l]) * (float)j / (float)n : 0.0f;
-                float fc = 70.0f * fm_exp2f((float)gsyn_cut[l] * 0.066f + FA[li] * v->fenv + 5.0f * la * lv);
+                float fc = 70.0f * fm_exp2f((float)gsyn_cut[l] * 0.066f + fa * v->fenv + 5.0f * la * lv);
                 fc = fm_clampf(fc, 30.0f, 7000.0f);
                 f = 2.0f * FM_PI * fc * (1.0f / EN_SR);
                 f = f * (1.0f - f * f * (1.0f / 24.0f));
                 v->fenv *= kf;
-                v->inc += (v->inc_t - v->inc) * fm_minf(gk * 32.0f, 1.0f);
+                v->inc += (v->inc_t - v->inc) * fm_minf(gw * 32.0f, 1.0f);
             }
             inc = v->inc * pm;
-            if (w == 1) {                        /* Saw (0.10.7: grainy, harsh): two raw saws 15 cents apart, their corners
+            if (w == 4) {                        /* the Whine: saw and triangle, a whistle with an edge; its vibrato
+                                                  * (5.6 Hz) coming in after a fifth of a second, to 40 cents */
+                const float vd = fm_clampf((v->gh - 0.2f) * 2.0f, 0.0f, 1.0f) * 0.4f;
+                v->gh += 1.0f / EN_SR;
+                v->ph1 += 5.6f / EN_SR;
+                if (v->ph1 >= 1.0f)
+                    v->ph1 -= 1.0f;
+                inc *= 1.0f + 0.0578f * vd * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f);
+                x = 0.5f * (2.0f * v->ph0 - 1.0f - blep(v->ph0, inc)) + 0.55f * (4.0f * fm_fabsf(v->ph0 - 0.5f) - 1.0f);
+            } else if (w == 1) {                        /* Saw (0.10.7: grainy, harsh): two raw saws 15 cents apart, their corners
                                                   * left sharp (the fizz above); after the filter, driven (the bite) and
                                                   * held a third of the time (the grain) */
                 const float i2 = inc * 1.0087f;
@@ -6150,9 +6170,9 @@ static void render_syn(int l, uint32_t n)
                     if (v->amp >= 1.0f)
                         v->att = 0;
                 } else
-                    v->amp += (SUS[li] - v->amp) * kd;
+                    v->amp += (sus - v->amp) * kd;
             } else
-                v->amp -= v->amp * kr;
+                v->amp -= v->amp * krr;
             {
                 float o = v->lo;
                 if (w == 1) {                    /* (the Saw's bite: pushed into a soft clip, then held a third of the
