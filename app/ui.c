@@ -2436,7 +2436,9 @@ static void draw_head(void)                     /* along the very top: the page 
     const uint32_t gt = en_g_tick, bt = gt % EN_GPPQ, bar1 = gt % ((uint32_t)en_bar_len * (EN_GPPQ / 4u)) < EN_GPPQ;
     const int blink = ui.groove && en_playing && !en_g_free ? (bt < EN_GPPQ / 5u ? (bar1 ? 2 : 1) : 0) + 4 : 0;   /* (not
                                                   * while the first loop is played in its own time) */
+    const int load = ui.groove ? (int)plat_cpu_pct() : -1;   /* (0.10.6) Groove: how hard the FM-1 is working */
     uint32_t h = hash(hash(hash(2166136261u, (uint32_t)ui.view | (uint32_t)ui.help << 8), (uint32_t)(batt() + 1)), (uint32_t)blink);
+    h = hash(h, (uint32_t)(load + 1));
     if (h == ui.sig[3])
         return;
     ui.sig[3] = h;
@@ -2446,6 +2448,14 @@ static void draw_head(void)                     /* along the very top: the page 
     x = 82;                                      /* (the dots in one place, whatever the name's length) */
     for (k = 0; k < NPAGES && !ui.ctl && ui.view < NPAGES; k++)
         cv_round(x + k * 7, 6, 4, 4, 2, k == pg ? K_ACC : K_LINE);
+    if (load >= 0) {
+        itoa_u((uint32_t)load, t);
+        k = 0;
+        while (t[k])
+            k++;
+        t[k] = '%', t[k + 1] = 0;
+        cv_text(240 - 8 - BATT_W - 26 - text_w(&FONT_XS, t), 1, &FONT_XS, t, load > 85 ? K_ALERT : K_LINE);
+    }
     if (blink) {                                 /* (lit a fifth of the beat; dim between, so it shows where it is) */
         const int32_t cx = 240 - 8 - BATT_W - 16;
         cv_round(cx - 4, 3, 9, 9, 5, blink == 6 ? K_ACC : blink == 5 ? K_TEXT : K_LINE);
