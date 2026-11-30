@@ -1187,8 +1187,15 @@ static void knob_set(int k, int v)
     }
     knob_range(k, &lo, &hi);
     v = v < lo ? lo : v > hi ? hi : v;
+    if (ui.groove && k == P_PADTONE && v > 3)    /* (0.10.5) Groove's Pad: Rhodes, Voices, Strings, Organ (no Horns) */
+        v = 3;
     if (v == knob_get(k))
         return;
+    if (k < P_NPARAMS && ui.groove) {            /* (0.10.5) Groove's own: not the story's, nothing to save */
+        proj.par[k] = (int16_t)v;
+        en_set(k, v);
+        return;
+    }
     if (k < P_NPARAMS) {
         proj.par[k] = (int16_t)v;
         en_set(k, v);
@@ -1475,7 +1482,7 @@ static void wake(void)                           /* the screen back on: every ba
  * it, REC records (again: the loop closes; on a playing loop: an overdub; held: cleared), EDIT undoes (held: redo),
  * SEL held turns the keys into StoryBox's mutes (F#4 G#4 A#4 C#5), SELECT the tempo, ALGORITHM the quantize. So far
  * the Drums lane plays; the others come next */
-static const char *const G_LANE[EN_GL] = {"CHORDS", "KEYS", "BASS", "DRUMS"};
+static const char *const G_LANE[EN_GL] = {"PAD", "KEYS", "BASS", "DRUMS"};   /* (0.10.5: Chords is Pad, your own notes) */
 static const int8_t G_DRUM[NKEYS] = {0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7, 8, 8, 9, 9, 10, 0, 0, 1, 1, 2, 3, 3, 5};
 static const char *const G_DRUM_NAME[EN_GDRUMS] = {"KICK", "SNARE", "HAT", "OPEN HAT", "SHAKER", "RIDE", "LOW TOM",
                                                    "MID TOM", "HIGH TOM", "LOW BELL", "HIGH BELL"};
@@ -1503,6 +1510,51 @@ static void g_keys_off(void)                    /* (0.10.3) the keys held: let g
         }
 }
 
+/* (0.10.5) Groove stands on its own: its own sounds, tempo and space, nothing from the story. In, the story's settings
+ * are put aside and Groove's own put in (kept from the last visit, while the FM-1 is on); out, the story's back */
+static int16_t g_story[P_NPARAMS], g_own[P_NPARAMS];
+static uint8_t g_own_set;
+static int g_swap_p(int p)                      /* the player's own stay: tuning, MIDI, the punch-ins' settings */
+{
+    return !(p == P_TUNE || p == P_MIDI || (p >= P_RVLEN && p <= P_SCMIX) || (p >= P_HVSHIM && p <= P_SCSPREAD));
+}
+static void g_apply(const int16_t *v)
+{
+    int p;
+    for (p = 0; p < P_NPARAMS; p++)
+        if (g_swap_p(p) && proj.par[p] != v[p]) {
+            proj.par[p] = v[p];
+            en_set(p, v[p]);
+        }
+}
+static void g_params_in(void)
+{
+    int p;
+    for (p = 0; p < P_NPARAMS; p++)
+        g_story[p] = proj.par[p];
+    if (!g_own_set) {                            /* the first time: a plain kit, ready to play */
+        static const int16_t OWN[][2] = {
+            {P_TEMPO, 90}, {P_ROOT, 0}, {P_MODE, 0}, {P_TENSION, 0}, {P_MOTION, 0}, {P_SURF, 0}, {P_ENERGY, 50},
+            {P_PAD, 55}, {P_BELLS, 60}, {P_BASS, 70}, {P_PULSE, 75},
+            {P_PADTONE, 0}, {P_BRIGHT, 45}, {P_MSOUND, 0}, {P_BTONE, 50}, {P_BOCT, 0},
+            {P_BSOUND, 3}, {P_GLIDE, 0}, {P_KIT, 6}, {P_SWING, 0}, {P_HATS, 50},
+            {P_ECHO, 20}, {P_ETIME, 3}, {P_REVERB, 35}, {P_SIZE, 50}, {P_SWELL, 30},
+            {P_SHIMMER, 0}, {P_MECHO, 30}, {P_DRIVE, 0}, {P_CRUSH, 0}, {P_METER, 0}, {P_GROOVE, 0}};
+        for (p = 0; p < P_NPARAMS; p++)
+            g_own[p] = en_param_info(p)->def;
+        for (p = 0; p < (int)(sizeof OWN / sizeof OWN[0]); p++)
+            g_own[OWN[p][0]] = OWN[p][1];
+        g_own_set = 1;
+    }
+    g_apply(g_own);
+}
+static void g_params_out(void)
+{
+    int p;
+    for (p = 0; p < P_NPARAMS; p++)
+        g_own[p] = proj.par[p];
+    g_apply(g_story);
+}
 static void g_enter(void)
 {
     static int once;
@@ -1520,6 +1572,7 @@ static void g_enter(void)
     en_fx(0);
     ui.g_was = en_playing;
     ui.groove = 1;
+    g_params_in();
     if (once == 1) {                             /* (0.10.3) the octaves: Keys up one, Bass down one */
         once = 2;
         ui.goct[EN_GL_KEYS] = 1;
@@ -1543,6 +1596,7 @@ static void g_leave(void)
     ui.fx_back = 0;
     en_fx(0);
     en_groove(0);
+    g_params_out();
     if (!ui.g_was)
         en_play(0);
     set_view(V_STORY);

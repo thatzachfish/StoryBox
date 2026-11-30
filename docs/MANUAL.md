@@ -404,23 +404,25 @@ PRESETS' and ALGORITHM's values, the keys held, and the last message sent.
 
 ### Groove mode (0.10): live loops
 
-GLO twice opens the modes; **G** is Groove. It takes the story's key, tempo and sounds, and starts from silence
-(the story rests: no drifting to other acts, its tempo and sounds stay where you set them, and its own mutes are set aside; 0.10.4). Four lanes, each its own loop and length, all on one clock: Chords, Keys, Bass, Drums. All four
-play (0.10.3).
+GLO twice opens the modes; **G** is Groove. It stands on its own (0.10.5): its own tempo (90 at first, or set by
+your first loop), its own sounds and space, nothing from the story, and it starts from silence. Nothing in it moves
+by itself. Groove keeps its sounds and tempo for the next visit while the FM-1 is on; going back to StoryBox brings
+the story back exactly as it was. Four lanes, each its own loop and length, all on one clock: Pad, Keys, Bass,
+Drums.
 
 | Control | In Groove |
 | --- | --- |
 | PRESETS | Picks the lane; the keys play it |
-| The keys (Chords, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Chords: each key is always the same chord (0.10.4): on a note of the scale, the scale's chord on it (a 7th if the story's chords have them); off the scale, a major chord; built up from the key you press, held as long as you hold it, in the Pad sound (Horns: a held horn section). Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
+| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
 | OCT- / OCT+ | The picked lane an octave down or up (0.10.3; at first Keys up one, Bass down one) |
 | The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
-| KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Chords Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
+| KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | SELECT | Tempo |
 | ALGORITHM | Quantize: Off, Light (halfway to the sixteenth; at first), Tight. With a Length set, a step tighter (0.10.1) |
-| SEL held | The keys are StoryBox's mutes: F#4 Chords, G#4 Keys, A#4 Bass, C#5 Drums. Out and in land on the next bar |
+| SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums. Out and in land on the next bar |
 | HOME | The four lanes; on Drums, its key map too. Notes are drawn high or low by pitch, long by how long they're held |
 | ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
 | GLO twice | The modes (F: back to StoryBox) |

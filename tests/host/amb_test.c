@@ -478,24 +478,20 @@ int main(void)
             }
             CHECK(!bad && pk > 1000.0f, "Groove: chords and keys heard (%f)", (double)pk);
         }
-        {                                        /* (0.10.4) the same key, the same chord, voiced from that key */
-            uint8_t c1[4];
-            int ok = 1;
+        {                                        /* (0.10.5) the Pad: the notes played, all of them, nothing added */
+            int has[3] = {0, 0, 0}, j;
             en_set(P_TENSION, 90);
-            en_gnote(EN_GL_CHORDS, 62, 100, 1);
+            en_gnote(EN_GL_CHORDS, 60, 100, 1);
+            en_gnote(EN_GL_CHORDS, 63, 100, 1);
+            en_gnote(EN_GL_CHORDS, 70, 100, 1);
             run_n(B / 4u);
-            memcpy(c1, (const void *)en_chord, 4);
-            en_gnote(EN_GL_CHORDS, 62, 0, 0);
-            en_gnote(EN_GL_CHORDS, 67, 100, 1);
-            run_n(B / 4u);
-            en_gnote(EN_GL_CHORDS, 67, 0, 0);
-            en_gnote(EN_GL_CHORDS, 62, 100, 1);
-            run_n(B / 4u);
-            for (i = 0; i < 4; i++)
-                ok &= en_chord[i] == c1[i];
-            en_gnote(EN_GL_CHORDS, 62, 0, 0);
+            for (j = 0; j < 4; j++)
+                has[0] |= en_chord[j] == 60, has[1] |= en_chord[j] == 63, has[2] |= en_chord[j] == 70;
+            en_gnote(EN_GL_CHORDS, 60, 0, 0);
+            en_gnote(EN_GL_CHORDS, 63, 0, 0);
+            en_gnote(EN_GL_CHORDS, 70, 0, 0);
             en_set(P_TENSION, 0);
-            CHECK(ok && c1[0] == 62 && c1[1] > 62 && c1[2] > c1[1], "Groove: D, the same chord again, from D up (%d %d %d %d)", c1[0], c1[1], c1[2], c1[3]);
+            CHECK(has[0] && has[1] && has[2], "Groove: the Pad holds C, Eb and Bb as played (%d %d %d %d)", en_chord[0], en_chord[1], en_chord[2], en_chord[3]);
         }
         en_grec(EN_GL_CHORDS, EN_GCLEAR);
         en_grec(EN_GL_KEYS, EN_GCLEAR);

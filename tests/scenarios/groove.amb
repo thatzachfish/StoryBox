@@ -2,6 +2,7 @@
 # closes itself and plays; an overdub, undone; SEL held + C#5: out on the bar; REC held: cleared; GLO twice, F: back
 wait 300
 listen
+expect tempo 86
 tap GLO
 wait 100
 tap GLO
@@ -14,6 +15,7 @@ wait 100
 said GROOVE REC
 expect view 16
 expect groove 1
+expect tempo 90
 spin K2 4
 wait 200
 tap REC
@@ -104,3 +106,4 @@ wait 100
 said STORYBOX
 expect view 0
 expect groove 0
+expect tempo 86

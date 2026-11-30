@@ -188,6 +188,7 @@ extern volatile uint32_t en_g_tick;            /* ticks since PLAY (96 a beat) *
 extern volatile float en_g_glow[EN_GL];        /* a lane just played a note */
 extern volatile uint8_t en_g_free, en_g_bpm, en_g_beats;   /* (0.10.2) the first loop in your own time; the tempo, beats it
                                                * set */
+int en_g_tempo(void);                           /* (0.10.5) the tempo now */
 extern volatile uint16_t en_g_bpmn;             /* counts the tempos it set */
 
 /* the pure parts, for the tests and the screen */

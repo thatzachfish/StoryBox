@@ -804,6 +804,9 @@ typedef struct {
     float hf;                                   /* a handoff's fade: 1 normal */
     uint8_t midi_note, hand;                    /* hand: 1 fading out of the old key, 2 into the new */
     uint8_t voices;                             /* this breath's colour: 0 Rhodes, 1 Voices */
+    uint8_t gn;                                 /* (0.10.5) Groove's Pad lane: the note this voice holds (+1), 0 free */
+    float gg;                                   /* and its gate: hf follows it */
+    uint32_t gage;                              /* when it was struck (the oldest is taken when all four are held) */
 } pad_t;
 static pad_t pad[EN_NPAD];
 static float pad_gate, pad_gain, pad_vol, bright, swell;
@@ -888,7 +891,10 @@ static void pad_coefs(pad_t *v, int i)          /* every 32 samples: the breath,
 {
     float f, vw, f1, f2;
     int a;
-    if (v->hand == 1) {                         /* out of the old key */
+    if (en_g_on) {                              /* (0.10.5) Groove: held as played, no breaths, no handoffs */
+        v->hand = 0;
+        v->hf += (v->gg - v->hf) * (v->gg > v->hf ? 0.3f : 0.004f);
+    } else if (v->hand == 1) {                  /* out of the old key */
         v->hf -= HAND_STEP;
         if (v->hf <= 0.0f) {
             v->hf = 0.0f;
@@ -903,10 +909,12 @@ static void pad_coefs(pad_t *v, int i)          /* every 32 samples: the breath,
             v->hand = 0;
         }
     }
-    v->t += v->rate;
-    if (v->t >= 1.0f) {
-        v->t -= 1.0f;
-        pad_breathe(v, i);
+    if (!en_g_on) {
+        v->t += v->rate;
+        if (v->t >= 1.0f) {
+            v->t -= 1.0f;
+            pad_breathe(v, i);
+        }
     }
     v->vib += (4.6f + 0.4f * (float)i) * 32.0f / EN_SR;
     if (v->vib >= 1.0f)
@@ -2290,6 +2298,7 @@ static inline void echoes(float in, float *el, float *er, float *xl, float *xr)
 static int pulse;
 static uint32_t ext_age;
 
+int en_g_tempo(void) { return par[P_TEMPO]; }   /* (0.10.5, for the host's tests) */
 static void tempo_set(void) { step_len = EN_SR * 60.0f / ((float)par[P_TEMPO] * 4.0f); }
 
 static void apply(int p, int v)
@@ -2550,57 +2559,51 @@ static void gdrum(int id, float v)               /* a Drums-lane sound */
     }
 }
 static void horn_hit(float vel, float len, int off, int fall);
-static void horn_cut(void);
-/* (0.10.3) the Chords lane: a key, its scale degree's chord (the key snapped down to the scale); the pad's voices
- * take it now and hold it while a chord is held (no breathing), the horns stab it and are cut when it's let go */
-static int g_chords_held;
-static void g_chord_on(int note, float vel)
-{   /* (0.10.4) the same key, the same chord, every time: in the scale, the scale's chord on that note (its 7th when
-     * the story's chords have them); off it, a major triad. Root position from the key itself, no voice leading, no
-     * Tension, so what is played is what is heard */
-    const int rel = ((note - par[P_ROOT]) % 12 + 12) % 12;
-    int st[12], m = en_scale(pool, st), d = -1, i, pcs[4], nt, v[4];
-    for (i = 0; i < m; i++)
-        if (st[i] == rel)
-            d = i;
-    if (d >= 0) {
-        nt = en_chord_tones(pool, par[P_ROOT], d, pcs);
-    } else {
-        nt = 3;
-        pcs[0] = note % 12, pcs[1] = (note + 4) % 12, pcs[2] = (note + 7) % 12;
-    }
-    v[0] = note;
-    for (i = 1; i < 4; i++) {                     /* each tone the next above the last: root, 3rd, 5th, 7th or root */
-        const int pc = i < nt ? pcs[i] : pcs[0];
-        v[i] = v[i - 1] + ((pc - v[i - 1]) % 12 + 12) % 12;
-        if (v[i] == v[i - 1])
-            v[i] += 12;
-    }
-    for (i = 0; i < EN_NPAD; i++) {              /* the voices on it now, not at their next breath */
-        pad[i].target = pad[i].note = (float)v[i];
-        en_chord[i] = (uint8_t)v[i];
-        pad[i].hand = 0;
-        pad[i].hf = 1.0f;
-    }
-    for (i = 0; i < nt; i++)
-        chord_pcs[i] = pcs[i];
-    chord_nt = nt;
-    en_chord_root = (uint8_t)pcs[0];
-    en_chord_n = (uint8_t)nt;
-    g_chords_held++;
-    pad_gate = 0.6f + 0.4f * vel;
-    if (par[P_PADTONE] == 4)
-        horn_hit(vel, 64.0f, 0, 0);              /* (held: cut at its release) */
-}
-static void g_chord_off(void)
+/* (0.10.5) the Pad lane: the notes you play, as you play them, up to four at once (the pad's four voices; a fifth
+ * takes the oldest), held while held. Nothing from the story: no scale, no chords made for you */
+static uint32_t g_pad_clock;
+static void g_pad_on(int note, float vel)
 {
-    int k;
-    if (g_chords_held > 0)
-        g_chords_held--;
-    (void)k;
-    if (!g_chords_held) {
-        pad_gate = 0.0f;
-        horn_cut();
+    int i, k = -1;
+    for (i = 0; i < EN_NPAD; i++)                /* the same note again: that voice */
+        if (pad[i].gn == note + 1)
+            k = i;
+    for (i = 0; i < EN_NPAD && k < 0; i++)       /* a free voice, quietest first */
+        if (!pad[i].gn && (k < 0 || pad[i].hf < pad[k].hf))
+            k = i;
+    if (k < 0)
+        for (i = 0, k = 0; i < EN_NPAD; i++)     /* all held: the oldest */
+            if (pad[i].gage < pad[k].gage)
+                k = i;
+    {
+        pad_t *v = &pad[k];
+        v->target = v->note = (float)note;
+        v->voices = (uint8_t)pad_tone();
+        v->gn = (uint8_t)(note + 1);
+        v->gg = 0.55f + 0.45f * vel;
+        v->gage = ++g_pad_clock;
+        if (v->hf < 0.02f)
+            v->amp = 0.0f;
+        en_chord[k] = (uint8_t)note;
+    }
+}
+static void g_pad_off(int note)
+{
+    int i;
+    for (i = 0; i < EN_NPAD; i++)
+        if (pad[i].gn == note + 1) {
+            pad[i].gn = 0;
+            pad[i].gg = 0.0f;
+        }
+}
+static void g_pad_reset(int story)               /* all let go; back to the story: its voices whole again */
+{
+    int i;
+    for (i = 0; i < EN_NPAD; i++) {
+        pad[i].gn = 0;
+        pad[i].gg = 0.0f;
+        if (story)
+            pad[i].hf = 1.0f;
     }
 }
 static void g_bass_on(int note, float vel)       /* (0.10.3) the Bass lane: the bass on this note, struck */
@@ -2627,7 +2630,7 @@ static void g_sound(int lane, int note, int vel)  /* a lane's note, heard */
     else if (lane == EN_GL_BASS)
         g_bass_on(note, v);
     else
-        g_chord_on(note, v);
+        g_pad_on(note, v);
     en_g_glow[lane] = 1.0f;
 }
 static void g_sound_off(int lane, int note)      /* (0.10.3) its release (the bass, the chords; the rest ring out) */
@@ -2637,7 +2640,7 @@ static void g_sound_off(int lane, int note)      /* (0.10.3) its release (the ba
         midi(0x82, (uint32_t)note, 0);
         bass.midi_note = 0;
     } else if (lane == EN_GL_CHORDS)
-        g_chord_off();
+        g_pad_off(note);
 }
 static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or after tick t */
 {
@@ -3049,8 +3052,8 @@ static void g_set(int on)
         gq[i].lane = 0;
     for (i = 0; i < 24; i++)
         goffq[i].lane = 0;
-    g_chords_held = 0;
     en_g_on = (uint8_t)on;
+    g_pad_reset(!on);
     if (on) {
         play_start(1);
         en_playing = 1;
@@ -3107,10 +3110,10 @@ static void play_start(int from_top)
         }
     if (bass.amp < 1e-4f)
         bass.note = bass.target;
-    if (en_g_on) {                               /* (0.10.3) Groove: the pad and the bass wait for their lanes */
-        pad_gate = 0.0f;
+    if (en_g_on) {                               /* (0.10.3) Groove: the pad and the bass wait for their lanes (0.10.5: the
+                                                  * pad's voices each gated by its own note) */
+        g_pad_reset(0);
         bass.rest = 1;
-        g_chords_held = 0;
         for (i = 0; i < 24; i++)
             goffq[i].lane = 0;
     } else
@@ -3342,13 +3345,6 @@ static const hnote_t HRIFF[8][8] = {
     {HF(3, 2, 75, 0), HF(10, 1, 60, 0), HF(11, 4, 85, 0), HF(26, 1, 60, 0), HF(27, 5, 85, 1)},   /* late, laid back */
     {HF(0, 1, 85, 0), HF(3, 1, 60, 0), HF(6, 1, 70, 0), HF(10, 2, 80, 0), HF(16, 1, 85, 0), HF(19, 1, 60, 0), HF(22, 1, 70, 0), HF(26, 4, 80, 1)},   /* busy */
 };
-static void horn_cut(void)                       /* (0.10.3) Groove's chord let go: the section stops blowing */
-{
-    int k;
-    for (k = 0; k < NHORN; k++)
-        if (horn[k].on && horn[k].len > horn[k].t)
-            horn[k].len = horn[k].t;
-}
 static void horn_step(void)                     /* each sixteenth, while Horns is the pad's sound */
 {
     int p, k;
@@ -3456,7 +3452,7 @@ static void render_pad(uint32_t n)
         pad_bed = (uint8_t)par[P_PADTONE];
     {   /* (0.9) with the horns, the pad a bed under them: gliding down to a little over half over a few seconds, and back */
         static float bed = 1.0f;
-        bed += ((par[P_PADTONE] == 4 ? 0.55f : 1.0f) - bed) * fm_minf((float)n / (3.0f * EN_SR), 1.0f);
+        bed += ((par[P_PADTONE] == 4 && !en_g_on ? 0.55f : 1.0f) - bed) * fm_minf((float)n / (3.0f * EN_SR), 1.0f);
         pad_bed_g = bed;
     }
     const float g = pad_vol * 0.5f * mg[0] * pad_bed_g;
