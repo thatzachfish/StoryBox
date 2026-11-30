@@ -413,12 +413,14 @@ Drums.
 | Control | In Groove |
 | --- | --- |
 | PRESETS | Picks the lane; the keys play it |
-| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
+| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Sound, past each lane's own sounds (0.10.6): Saw (two, a hair apart), Square and PWM (a square whose width breathes), classic synths through a resonant filter: the fourth knob is then Cutoff. Pad holds, Keys plucks, Bass is one voice that slides by Glide. Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
 | OCT- / OCT+ | The picked lane an octave down or up (0.10.3; at first Keys up one, Bass down one) |
 | The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
+| FX | (0.10.6) Flips the four knobs between the lane's sound and its LFO |
+| KNOB 1-4, LFO | Speed (Free, a slow drift of its own; or 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/8T, 1/16, 1/16T, on the loops' clock, so it lands with the beat), Amount, Shape (Smooth, Ramp up, Ramp down, Square, Random), Moves: Filter (a wobble; on a synth, its own resonant filter), Volume (tremolo; Square: a chop), Pitch (vibrato to warble; not on the bells or the drums), Pan |
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | SELECT | Tempo |
 | ALGORITHM | Quantize: Off, Light (halfway to the sixteenth; at first), Tight. With a Length set, a step tighter (0.10.1) |

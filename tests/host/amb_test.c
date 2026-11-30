@@ -35,6 +35,23 @@ void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 
 /* (0.10) Groove: render to the sample (a beat at 120 is 22050) */
 static int32_t gbuf[2 * 256];
+static float g_rms(uint32_t n, int *bad)         /* (0.10.6) the output's level over n samples */
+{
+    double acc = 0.0;
+    uint32_t m = n;
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, j;
+        en_render(gbuf, k, 2048);
+        for (j = 0; j < 2u * k; j++) {
+            const float a = (float)gbuf[j];
+            if (a != a)
+                *bad = 1;
+            acc += (double)a * (double)a;
+        }
+        n -= k;
+    }
+    return (float)sqrt(acc / (2.0 * m));
+}
 static void run_n(uint32_t n)
 {
     while (n) {
@@ -496,6 +513,79 @@ int main(void)
         en_grec(EN_GL_CHORDS, EN_GCLEAR);
         en_grec(EN_GL_KEYS, EN_GCLEAR);
         en_grec(EN_GL_DRUMS, EN_GCLEAR);
+        {                                        /* (0.10.6) the synths: each heard, none silent or broken; the LFO */
+            int w, bad = 0;
+            float q, lv[4], lo = 1e9f, hi = 0.0f;
+            run_n(2u * B);
+            q = g_rms(B / 2u, &bad);
+            run_n(6u * B);
+            q = g_rms(B / 2u, &bad);
+            en_gnote(EN_GL_BASS, 36, 100, 1);
+            lv[0] = g_rms(B, &bad);
+            en_gnote(EN_GL_BASS, 36, 0, 0);
+            run_n(B);
+            en_gnote(EN_GL_CHORDS, 60, 100, 1);
+            en_gnote(EN_GL_CHORDS, 64, 100, 1);
+            en_gnote(EN_GL_CHORDS, 67, 100, 1);
+            run_n(B / 2u);
+            lv[1] = g_rms(B, &bad);
+            CHECK(lv[0] > 0.0f && lv[1] > 0.0f, "Groove: the bass and pad of their own (%.0f %.0f)", (double)lv[0], (double)lv[1]);
+            en_gnote(EN_GL_CHORDS, 60, 0, 0);
+            en_gnote(EN_GL_CHORDS, 64, 0, 0);
+            en_gnote(EN_GL_CHORDS, 67, 0, 0);
+            run_n(6u * B);
+            for (w = 1; w <= 3; w++) {
+                en_gset(EN_GL_BASS, 0, w);
+                en_gnote(EN_GL_BASS, 36, 100, 1);
+                lv[w] = g_rms(B, &bad);
+                en_gnote(EN_GL_BASS, 36, 0, 0);
+                run_n(B / 2u);
+            }
+            en_gset(EN_GL_CHORDS, 0, 1);         /* a saw pad, four notes */
+            en_gnote(EN_GL_CHORDS, 60, 100, 1);
+            en_gnote(EN_GL_CHORDS, 64, 100, 1);
+            en_gnote(EN_GL_CHORDS, 67, 100, 1);
+            en_gnote(EN_GL_CHORDS, 71, 100, 1);
+            run_n(B / 2u);
+            lv[0] = g_rms(B, &bad);
+            CHECK(!bad && lv[1] > 4.0f * q + 1000.0f && lv[2] > 4.0f * q + 1000.0f && lv[3] > 4.0f * q + 1000.0f
+                  && lv[0] > 4.0f * q + 1000.0f && lv[0] < 3000000.0f,
+                  "Groove: Saw, Square, PWM bass and a saw pad heard (%.0f %.0f %.0f %.0f, quiet %.0f)", (double)lv[1], (double)lv[2], (double)lv[3], (double)lv[0], (double)q);
+            en_gset(EN_GL_CHORDS, 2, 5);         /* a square on Volume, every beat: it chops */
+            en_gset(EN_GL_CHORDS, 4, 3);
+            en_gset(EN_GL_CHORDS, 5, 1);
+            en_gset(EN_GL_CHORDS, 3, 100);
+            for (w = 0; w < 16; w++) {
+                const float r = g_rms(B / 8u, &bad);
+                lo = r < lo ? r : lo;
+                hi = r > hi ? r : hi;
+            }
+            CHECK(!bad && hi > 2.5f * lo + 1000.0f, "Groove: the LFO on Volume chops the pad (%.0f .. %.0f)", (double)lo, (double)hi);
+            en_gset(EN_GL_CHORDS, 5, 0);         /* on the Filter: it sweeps */
+            en_gset(EN_GL_CHORDS, 4, 0);
+            lo = 1e9f, hi = 0.0f;
+            for (w = 0; w < 16; w++) {
+                const float r = g_rms(B / 8u, &bad);
+                lo = r < lo ? r : lo;
+                hi = r > hi ? r : hi;
+            }
+            CHECK(!bad && hi > 1.5f * lo, "Groove: the LFO on the Filter sweeps the pad (%.0f .. %.0f)", (double)lo, (double)hi);
+            en_gset(EN_GL_CHORDS, 3, 0);
+            en_gnote(EN_GL_CHORDS, 60, 0, 0);
+            en_gnote(EN_GL_CHORDS, 64, 0, 0);
+            en_gnote(EN_GL_CHORDS, 67, 0, 0);
+            en_gnote(EN_GL_CHORDS, 71, 0, 0);
+            run_n(B);
+            q = g_rms(B / 2u, &bad);
+            en_gset(EN_GL_DRUMS, 5, 0);          /* the drums on a filter: a kick heard through it */
+            en_gset(EN_GL_DRUMS, 3, 100);
+            en_gnote(EN_GL_DRUMS, 0, 110, 1);
+            lv[0] = g_rms(B / 4u, &bad);
+            en_gset(EN_GL_DRUMS, 3, 0);
+            en_gset(EN_GL_CHORDS, 0, 0);
+            en_gset(EN_GL_BASS, 0, 0);
+            CHECK(!bad && lv[0] > q, "Groove: the drums through their LFO's filter, still heard (%.0f, quiet %.0f)", (double)lv[0], (double)q);
+        }
         en_set(P_TEMPO, 120);
         run_n(B / 4u);
         en_groove(0);

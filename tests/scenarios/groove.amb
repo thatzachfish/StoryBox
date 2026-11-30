@@ -76,6 +76,21 @@ wait 2600
 expect bstate 1
 expect bnotes 2
 shot groove_bass.png
+# (0.10.6) the Bass lane's Sound past its own six: Saw; FX: its LFO, on the filter, a quarter note
+spin K3 6
+wait 200
+shot groove_saw.png
+tap FX
+wait 200
+said BASS LFO
+spin K2 60
+wait 200
+shot groove_lfo.png
+tap FX
+wait 200
+said BASS SOUND
+spin K3 -6
+wait 200
 tap HOME
 wait 300
 shot groove_lanes2.png
