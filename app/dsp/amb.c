@@ -5932,7 +5932,7 @@ static void crush(uint32_t n)                    /* (0.7: Punch, in Crush's plac
  * plucks, Bass is one voice, sliding by Glide. The lane's Cutoff knob sets the filter; its LFO can move it */
 #define NSYN 6
 typedef struct {
-    float ph0, ph1, inc, inc_t, amp, fenv, lo, bd, vel;
+    float ph0, ph1, inc, inc_t, amp, fenv, lo, bd, vel, gh;
     uint8_t on, held, note, lane, att;
     uint32_t age;
 } syn_t;
@@ -5988,7 +5988,7 @@ static void syn_on(int l, int note, float vel)
     if (!legato || par[P_GLIDE] < 2)
         v->inc = v->inc_t;
     if (!v->on || v->lane != l) {
-        v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = 0.0f, v->amp = 0.0f;
+        v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = v->gh = 0.0f, v->amp = 0.0f;
     }
     if (!legato) {
         v->fenv = 1.0f;
@@ -6114,10 +6114,11 @@ static void render_syn(int l, uint32_t n)
                 v->inc += (v->inc_t - v->inc) * fm_minf(gk * 32.0f, 1.0f);
             }
             inc = v->inc * pm;
-            if (w == 1) {                        /* Saw: two, 8 cents apart */
-                const float i2 = inc * 1.0047f;
-                x = (2.0f * v->ph0 - 1.0f - blep(v->ph0, inc)) + (2.0f * v->ph1 - 1.0f - blep(v->ph1, i2));
-                x *= 0.6f;
+            if (w == 1) {                        /* Saw (0.10.7: grainy, harsh): two raw saws 15 cents apart, their corners
+                                                  * left sharp (the fizz above); after the filter, driven (the bite) and
+                                                  * held a third of the time (the grain) */
+                const float i2 = inc * 1.0087f;
+                x = (v->ph0 + v->ph1 - 1.0f) * 0.75f;
                 v->ph1 += i2;
                 if (v->ph1 >= 1.0f)
                     v->ph1 -= 1.0f;
@@ -6153,7 +6154,16 @@ static void render_syn(int l, uint32_t n)
             } else
                 v->amp -= v->amp * kr;
             {
-                const float y = v->lo * v->amp * v->vel * lvl;
+                float o = v->lo;
+                if (w == 1) {                    /* (the Saw's bite: pushed into a soft clip, then held a third of the
+                                                  * time: coarse, like an old sampler) */
+                    o *= 2.8f;
+                    o = o / (1.0f + fm_fabsf(o)) * 1.3f;
+                    if (j % 3u == 0u)
+                        v->gh = o;
+                    o = v->gh;
+                }
+                const float y = o * v->amp * v->vel * lvl;
                 mixl[j] += y * gl;
                 mixr[j] += y * gr;
                 rsend[j] += y * (l == 2 ? 0.05f : 0.45f);
