@@ -420,6 +420,7 @@ Drums.
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
 | FX | (0.10.6) Flips the four knobs between the lane's sound and its LFO |
+| (the header) | (0.10.6) A small number at the top right: how hard the FM-1 is working (red past 85%) |
 | KNOB 1-4, LFO | Speed (Free, a slow drift of its own; or 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/8T, 1/16, 1/16T, on the loops' clock, so it lands with the beat), Amount, Shape (Smooth, Ramp up, Ramp down, Square, Random), Moves: Filter (a wobble; on a synth, its own resonant filter), Volume (tremolo; Square: a chop), Pitch (vibrato to warble; not on the bells or the drums), Pan |
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | SELECT | Tempo |

@@ -3476,7 +3476,8 @@ static void render_pad(uint32_t n)
         float p0 = v->ph[0], p1 = v->ph[1], amp = v->amp, s0 = v->ic[0], s1 = v->ic[1], s2 = v->ic[2], s3 = v->ic[3],
               gl, gr, pn, tgt = 0.0f, idx = 0.0f;
         uint32_t j;
-        if (amp < 1e-5f && pad_gain < 1e-4f) {
+        if (amp < 1e-5f && (en_g_on ? v->gg <= 0.0f && v->hf < 1e-3f : pad_gain < 1e-4f)) {   /* (0.10.6: Groove's
+                                                  * voices each: one let go and gone costs nothing) */
             v->amp = 0.0f;
             continue;
         }
