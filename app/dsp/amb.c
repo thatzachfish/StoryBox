@@ -3447,6 +3447,7 @@ static void render_horns(uint32_t n)
         horn[k].lp[0] = fm_flush(l0);
         horn[k].lp[1] = fm_flush(l1);
         horn[k].env = fm_flush(env);
+        horn[k].scoop = fm_flush(horn[k].scoop);  /* (0.10.10: flushed: see the pad's) */
         if (horn[k].t > horn[k].len && env < 1e-4f) {
             horn[k].on = 0;
             midi(0x80, horn[k].midi_note, 0);
@@ -3558,7 +3559,8 @@ static void render_pad(uint32_t n)
         v->ic[1] = fm_flush(s1);
         v->ic[2] = fm_flush(s2);
         v->ic[3] = fm_flush(s3);
-        v->amp = amp;
+        v->amp = fm_flush(amp);                  /* (0.10.10: a voice faded to nothing: 0, not stuck on the smallest number
+                                                  * there is, every multiply by it the processor's slowest) */
         v->ph[0] = p0;
         v->ph[1] = p1;
         en_pad_note[i] = (uint8_t)v->note;
@@ -3746,7 +3748,10 @@ static void render_bass(uint32_t n)
         }
     }
     bass.ph = ph;
-    bass.amp = amp;
+    bass.amp = fm_flush(amp);                    /* (0.10.10: the fades flushed to 0: see the pad's) */
+    bass.tk = fm_flush(bass.tk);
+    bass.thump = fm_flush(bass.thump);
+    bass.pluck = fm_flush(bass.pluck);
     en_bass_level = amp;
 }
 
@@ -4016,7 +4021,7 @@ static void render_kick(uint32_t n, float g)
     v->amp = amp;
     v->att = att;
     v->idx = ph2;
-    v->x1 = ck;
+    v->x1 = fm_flush(ck);                        /* (0.10.10: flushed: see the pad's) */
     v->x2 = fm_flush(lp);
     amp2 = fm_flush(amp2);
     v->on = amp > 0.0005f;
@@ -6193,6 +6198,7 @@ G_APART static void render_syn(int l, uint32_t n)
                 esend[j] += y * (l == 2 ? 0.0f : 0.3f);
             }
         }
+        v->lo = fm_flush(v->lo), v->bd = fm_flush(v->bd), v->fenv = fm_flush(v->fenv);
         if (!v->held && v->amp < 0.0005f)
             v->on = 0;
         if (v->lo != v->lo)                      /* (never: but a NaN would silence the lane for good) */
@@ -6237,6 +6243,8 @@ G_APART static void lane_end(int l, uint32_t n)
             z[4] += c * (rsend[j] - z[4]), z[5] += c * (z[4] - z[5]), rsend[j] = z[5];
             z[6] += c * (esend[j] - z[6]), z[7] += c * (z[6] - z[7]), esend[j] = z[7];
         }
+        for (j = 0; j < 8; j++)                  /* (0.10.10: flushed: see the pad's) */
+            z[j] = fm_flush(z[j]);
     }
     for (j = 0; j < n; j++) {
         mixl[j] += aside_l[j], mixr[j] += aside_r[j], rsend[j] += aside_rs[j], esend[j] += aside_es[j];

@@ -19,10 +19,21 @@ void app_init(void)
 }
 static int32_t bt_copy[2u * APP_BLOCK];          /* (0.8.24) the render as made, for Bluetooth */
 static uint8_t bt_copied;
+static uint8_t app_lean;                         /* (0.10.10) shedding: from 65 % of the audio's time, until under 50 % */
 void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12)
 {
     const int quiet = app_spk_off || app_bt_quiet;
     uint32_t i;
+    {   /* (0.10.10) the load (smoothed; Bluetooth's encoding in it): the engine sheds before it runs out of time, not
+         * at 90 % (the crackle came first), and holds it while the load stays up, not 3 s on, then over the edge */
+        const uint32_t pct = plat_cpu_pct();
+        if (pct >= 65u)
+            app_lean = 1;
+        else if (pct < 50u)
+            app_lean = 0;
+        if (app_lean)
+            en_overload();
+    }
     if (quiet) {                                 /* (0.8.21) the FM-1's own output off: the USB recording (and
                                                   * Bluetooth) at MASTER's level, the render's own gain after it 0 */
         const uint32_t m = plat_master();
