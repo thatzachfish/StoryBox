@@ -9,6 +9,9 @@
 #else
 #define EN_POOL __attribute__((section(".pool")))
 #endif
+/* (0.10.9) Groove's code kept out of the story's: never folded into the render's hot functions (the FM-1 runs them
+ * from flash through a small cache; folded in, the story's render grew and Bluetooth crackled) */
+#define G_APART __attribute__((noinline))
 #define BARRIER() __asm__ volatile("" ::: "memory")
 
 const char *const EN_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -2935,7 +2938,7 @@ static int32_t g_wait(void)                      /* samples to the next swung no
             w = gq[i].wait;
     return w;
 }
-static void g_wait_step(int32_t k)
+G_APART static void g_wait_step(int32_t k)
 {
     int i;
     for (i = 0; i < 16; i++)
@@ -2976,7 +2979,7 @@ static void g_fire(int l, const en_gev_t *ev, int32_t at)
     }
     g_sound(l, ev->note, ev->vel);
 }
-static void g_run(void)                          /* each chunk: the ticks just begun, their notes */
+G_APART static void g_run(void)                        /* each chunk: the ticks just begun, their notes */
 {
     int32_t T;
     int l;
@@ -3042,7 +3045,7 @@ static void g_run(void)                          /* each chunk: the ticks just b
         if (gl[l].state == EN_GS_REC)
             en_g_pos[l] = (uint16_t)fm_clampf((float)(g_now() - gl[l].origin), 0.0f, 64.0f * EN_GPPQ);
 }
-static void g_step16(void)                       /* the clock's sixteenth, while the story rests */
+G_APART static void g_step16(void)                     /* the clock's sixteenth, while the story rests */
 {
     if (bar_pos == 0) {
         meter_bar();
@@ -5948,7 +5951,7 @@ static float glf[4][8];                          /* each lane's filter: dry L, R
 static float aside_rs[BLK], aside_es[BLK];
 static const uint16_t GLFO_TICKS[10] = {0, 1536, 768, 384, 192, 96, 48, 32, 24, 16};
 
-static void g_setting(int l, int what, int v)
+G_APART static void g_setting(int l, int what, int v)
 {
     v = v < 0 ? 0 : v;
     switch (what) {
@@ -5969,7 +5972,7 @@ static void g_setting(int l, int what, int v)
     case 5: glfo_tgt[l] = (uint8_t)(v > 3 ? 3 : v); break;
     }
 }
-static void syn_on(int l, int note, float vel)
+G_APART static void syn_on(int l, int note, float vel)
 {
     int i, k = -1, legato = 0;
     syn_t *v;
@@ -6006,14 +6009,14 @@ static void syn_on(int l, int note, float vel)
     v->vel = 0.55f + 0.45f * vel;
     v->age = ++syn_clock;
 }
-static void syn_off(int l, int note)
+G_APART static void syn_off(int l, int note)
 {
     int i;
     for (i = 0; i < NSYN; i++)
         if (syn[i].on && syn[i].lane == l && syn[i].note == note)
             syn[i].held = 0;
 }
-static void syn_all_off(void)
+G_APART static void syn_all_off(void)
 {
     int i;
     for (i = 0; i < NSYN; i++)
@@ -6047,7 +6050,7 @@ static float lfo_at(int l, float ph, int32_t cyc)  /* the shape at a point of it
     default: return fm_sinf(FM_TWO_PI * ph);     /* smooth */
     }
 }
-static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at the chunk's start and end */
+G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at the chunk's start and end */
 {
     int l;
     for (l = 0; l < 4; l++) {
@@ -6086,7 +6089,7 @@ static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at the chunk
         }
     }
 }
-static void render_syn(int l, uint32_t n)
+G_APART static void render_syn(int l, uint32_t n)
 {
     static const float ATT[3] = {0.03f, 0.002f, 0.003f}, REL[3] = {0.45f, 0.25f, 0.06f};   /* s: Pad, Keys, Bass */
     static const float SUS[3] = {1.0f, 0.18f, 1.0f}, DEC[3] = {1.0f, 0.45f, 1.0f}, FT[3] = {1.2f, 0.16f, 0.22f};
@@ -6197,7 +6200,7 @@ static void render_syn(int l, uint32_t n)
     }
 }
 /* each lane alone (Groove): the mix and its sends set aside, the lane rendered, its LFO on it, then put back */
-static void lane_begin(uint32_t n)
+G_APART static void lane_begin(uint32_t n)
 {
     uint32_t j;
     for (j = 0; j < n; j++) {
@@ -6205,7 +6208,7 @@ static void lane_begin(uint32_t n)
         mixl[j] = mixr[j] = rsend[j] = esend[j] = 0.0f;
     }
 }
-static void lane_end(int l, uint32_t n)
+G_APART static void lane_end(int l, uint32_t n)
 {
     const float a = (float)glfo_amt[l] * 0.01f, v0 = glfo_v0[l], dv = (glfo_v1[l] - glfo_v0[l]) / (float)n;
     const int tg = glfo_tgt[l];
@@ -6240,6 +6243,27 @@ static void lane_end(int l, uint32_t n)
     }
 }
 
+G_APART static void render_groove(uint32_t n)   /* (0.10.6) Groove: each lane alone, its synth with it, its LFO on it */
+{
+    lane_begin(n);
+    render_pad(n);
+    shimmer(n);
+    render_syn(EN_GL_CHORDS, n);
+    lane_end(EN_GL_CHORDS, n);
+    lane_begin(n);
+    render_bass(n);
+    render_syn(EN_GL_BASS, n);
+    drive(n);
+    lane_end(EN_GL_BASS, n);
+    lane_begin(n);
+    render_bells(n);
+    render_syn(EN_GL_KEYS, n);
+    lane_end(EN_GL_KEYS, n);
+    lane_begin(n);
+    render_drums(n);
+    crush(n);
+    lane_end(EN_GL_DRUMS, n);
+}
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j;
@@ -6247,25 +6271,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     for (j = 0; j < n; j++)
         mixl[j] = mixr[j] = rsend[j] = esend[j] = 0.0f;
     fx_chunk(n);
-    if (en_g_on) {                               /* (0.10.6) Groove: each lane alone, its synth with it, its LFO on it */
-        lane_begin(n);
-        render_pad(n);
-        shimmer(n);
-        render_syn(EN_GL_CHORDS, n);
-        lane_end(EN_GL_CHORDS, n);
-        lane_begin(n);
-        render_bass(n);
-        render_syn(EN_GL_BASS, n);
-        drive(n);
-        lane_end(EN_GL_BASS, n);
-        lane_begin(n);
-        render_bells(n);
-        render_syn(EN_GL_KEYS, n);
-        lane_end(EN_GL_KEYS, n);
-        lane_begin(n);
-        render_drums(n);
-        crush(n);
-        lane_end(EN_GL_DRUMS, n);
+    if (__builtin_expect(en_g_on, 0)) {          /* (0.10.6) Groove: each lane alone (0.10.9: in its own function) */
+        render_groove(n);
     } else {
     render_pad(n);
     shimmer(n);                                  /* (the mix is the pad's, so far) */
@@ -6405,17 +6412,19 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             if ((float)k > s)
                 k = (uint32_t)s + 1u;
         }
-        g_run();
+        if (__builtin_expect(en_g_on, 0))
+            g_run();
         if (timed)
             pulse_left -= (float)k;
         control(k);
-        if (en_g_on)
+        if (__builtin_expect(en_g_on, 0))
             g_lfo_chunk(k);
         if (!en_g_on)
             ans_tick(k);
         render_chunk(out, k, gain);
         drums_wait_step((int32_t)k);
-        g_wait_step((int32_t)k);
+        if (__builtin_expect(en_g_on, 0))
+            g_wait_step((int32_t)k);
         if (en_g_on)
             g_samp += k;
         if (en_g_on && timed)
