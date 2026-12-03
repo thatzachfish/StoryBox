@@ -670,6 +670,47 @@ int main(void)
         en_fx(0u);
         run_n(22050u);
     }
+    {   /* (0.10.15) Groove's DJ knob: left darkens the whole groove, right thins it; Pump: the pad ducked at a kick;
+         * a lane's Grit: no NaN, still heard */
+        int bad = 0;
+        float mid, dark, thin, a0, a1;
+        en_groove(1);
+        en_gnote(EN_GL_CHORDS, 60, 100, 1);
+        en_gnote(EN_GL_CHORDS, 67, 100, 1);
+        run_n(22050u);
+        mid = g_hf(11025u);
+        en_gset(0, 6, 10);                       /* (-40: a low-pass well down) */
+        run_n(22050u);
+        dark = g_hf(11025u);
+        en_gset(0, 6, 95);                       /* (+45: a high-pass well up) */
+        run_n(22050u);
+        thin = g_rms(11025u, &bad);
+        en_gset(0, 6, 50);
+        run_n(22050u);
+        a0 = g_rms(11025u, &bad);
+        CHECK(!bad && dark < 0.5f * mid && thin < 0.7f * a0, "Groove's DJ knob: low-pass darkens (%.0f -> %.0f), high-pass thins (%.0f -> %.0f)",
+              (double)mid, (double)dark, (double)a0, (double)thin);
+        en_gset(0, 7, 100);
+        en_set(P_PULSE, 0);                      /* (the kick unheard: it still pumps) */
+        run_n(4410u);
+        en_gnote(EN_GL_DRUMS, 0, 110, 1);
+        run_n(441u);
+        a1 = g_rms(2205u, &bad);
+        run_n(22050u);
+        a0 = g_rms(2205u, &bad);
+        CHECK(!bad && a1 < 0.6f * a0, "Pump: the pad ducked at the kick (%.0f, after %.0f)", (double)a1, (double)a0);
+        en_gset(0, 7, 0);
+        en_set(P_PULSE, en_param_info(P_PULSE)->def);
+        en_gset(EN_GL_CHORDS, 10, 100);
+        run_n(11025u);
+        a1 = g_rms(11025u, &bad);
+        en_gset(EN_GL_CHORDS, 10, 0);
+        CHECK(!bad && a1 > 1000.0f, "a lane's Grit: heard, unbroken (%.0f)", (double)a1);
+        en_gnote(EN_GL_CHORDS, 60, 0, 0);
+        en_gnote(EN_GL_CHORDS, 67, 0, 0);
+        en_groove(0);
+        run_n(22050u);
+    }
     /* stop: the tails die away */
     for (i = 0; i < P_NPARAMS; i++)
         en_set(i, en_param_info(i)->def);

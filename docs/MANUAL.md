@@ -145,15 +145,17 @@ The four knobs, page by page:
 | System | Tune | Lights | MIDI out | (free) |
 | One-shots | Level | Space | Echo | Tone |
 | Filter (ENV) | Depth | Res | Time | (free) |
-| Shuffle (LFO) | Amount | Size | Vary | (free) |
+| Shuffle (LFO) | Amount | Size | Vary | Reverse |
 | Throw / Cloud (ARP) | Type | Amount | Tone | Time |
-| Glitch (SEQ) | Amount | Size | Vary | (free) |
+| Glitch (SEQ) | Amount | Size | Vary | Pitch |
 
 The punch-ins (0.8.14; hold the button, or double-tap to latch):
 
-- **Filter** (0.10.14, Harmony's place): a DJ's. Held, the whole sound sweeps down through a low-pass over Time (a
-  quarter second .. 4 s), as deep as Depth, ringing by Res; let go, it opens back up in a third of a second.
-- **Shuffle** (0.10.14, its own button, Tape Stop's place): see Glitch. Its knobs are Glitch's (they share them).
+- **Filter** (0.10.14, Harmony's place): a DJ's. Held, the whole sound sweeps down through a low-pass over Time
+  (0.12 .. 3.8 s; half a second at first), as deep as Depth (to 60 Hz), whistling more by Res as it closes; let go, it
+  opens back up in a quarter second (0.10.15: deeper, quicker, more ring).
+- **Shuffle** (0.10.14, its own button, Tape Stop's place): see Glitch. (0.10.15) Its own settings: Amount, Size, Vary,
+  and Reverse: how often a slice plays backwards or at half speed.
 - **Tape Stop** (0.10.14) is PLAY's now, in StoryBox and Groove: stopping, the whole sound slows to a stop like a tape;
   starting, it winds back up. PLAY again while it's winding down: back up.
 - **Throw**: the sound thrown into the reverb and echo, rising over Time (a beat to four bars); let go, it comes back
@@ -161,7 +163,8 @@ The punch-ins (0.8.14; hold the button, or double-tap to latch):
   left of the middle darker (a low-pass), right of it thinner (a high-pass). Amount: how much.
 - **Glitch**: from the next sixteenth, slices (Size: 1/32, 1/16, 1/8) cut now and then: rolled, backwards, gated,
   crushed, or skipping like a CD. **Shuffle** (LFO): slices swapped for one of the last few, now and then at half speed or
-  backwards. Amount: how many; Vary: another pattern (each repeats every two bars, so it grooves).
+  backwards. Amount: how many; Vary: another pattern (each repeats every two bars, so it grooves). (0.10.15) Glitch's
+  Pitch: how often a slice jumps an octave up, a fifth up, a fourth down or an octave down.
 
 The Acts page (0.8.1, the Feel page's place, just after Story; One-shots just after it) shows the chord now, the
 act's loop of chords a bar to a cell with the bar now lit, and the four act keys (F G A B) big, the one playing lit and
@@ -417,15 +420,17 @@ Drums, and Lead (0.10.11: the story's lead instruments (0.10.14: Flute, Guitar, 
 | Control | In Groove |
 | --- | --- |
 | SELECT | (0.10.14) Picks the lane; the keys play it |
-| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Sound, past each lane's own sounds (0.10.11): Square, PWM (a square whose width breathes), Whine (West Coast's high sliding lead: one note at a time, gliding to each next note while the last still sounds, its vibrato swelling in), Clav (funky, plucked), DX EP (the 80s FM electric piano), Wurli (reedy, barking when played, its tremolo), Brass (two saws, the filter barking open, a scoop into the note), Reese (two saws beating slowly: one voice, sliding), Choir (an "ah": Cutoff moves the vowel from "oo" to "ah"); the fourth knob is then Cutoff. |
+| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Sound (0.10.15: each lane its own list, nothing twice: Pad Rhodes, Voices, Strings, Organ, Choir, Brass, PWM; Keys Bells, Kalimba, Marimba, Vibes, Glass, Felt piano, Koto, Clav, DX EP, Wurli; Bass Round, Upright, Synth, Sub, Thump, Reese, Square; Lead Flute, Guitar, Violin, Slide, Whine), the synths (0.10.11): Square, PWM (a square whose width breathes), Whine (West Coast's high sliding lead: one note at a time, gliding to each next note while the last still sounds, its vibrato swelling in), Clav (funky, plucked), DX EP (the 80s FM electric piano), Wurli (reedy, barking when played, its tremolo), Brass (two saws, the filter barking open, a scoop into the note), Reese (two saws beating slowly: one voice, sliding), Choir (an "ah": Cutoff moves the vowel from "oo" to "ah"); the fourth knob is then Cutoff. |
 | OCT- / OCT+ | The picked lane an octave down or up (0.10.3; at first Keys up one, Bass down one) |
 | The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
-| FX | (0.10.6) Flips the four knobs: the lane's sound, its LFO, (0.10.14) the whole groove's (Tempo, Quantize, Reverb, Echo) |
+| FX | (0.10.6) Flips the four knobs: the lane's sound, (0.10.15) its effects, (0.10.14) the whole groove's (Tempo, Quantize, Reverb, Echo) |
+| KNOB 1-4, effects | (0.10.15) The lane's own: Echo and Space (how much it goes into the echo and the reverb: the middle as at first, 0 dry, 100 twice), Grit (driven, then at the top crunchier), Wobble (its own movement on the beat: Pad its filter over a bar, Keys a chop in eighths, Bass its filter in quarters, Drums their filter in half notes, Lead a tremolo in sixteenths) |
+| PRESETS | (0.10.15) A DJ filter on the whole groove: left a low-pass closing, right a high-pass opening, the middle off |
+| ALGORITHM | (0.10.15) Pump: everything but the drums (their echo and reverb too) ducks under the kick and breathes back |
 | (the header) | (0.10.6) A small number at the top right: how hard the FM-1 is working (red past 85%) |
-| KNOB 1-4, LFO | Speed (Free, a slow drift of its own; or 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/8T, 1/16, 1/16T, on the loops' clock, so it lands with the beat), Amount, Shape (Smooth, Ramp up, Ramp down, Square, Random), Moves: Filter (a wobble; on a synth, its own resonant filter), Volume (tremolo; Square: a chop), Pitch (vibrato to warble; not on the bells or the drums), Pan |
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | FX's third page | (0.10.14) Tempo, Quantize (Off, Light: halfway to the sixteenth, at first; Tight; with a Length set, a step tighter), Reverb, Echo: the whole groove's |
 | SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums, D#5 Lead (0.10.11). Out and in land on the next bar. The mute keys light: a lane heard bright, out dim, waiting for the bar blinking (the keys otherwise lit softly in Groove) |

@@ -82,7 +82,7 @@ wait 200
 shot groove_saw.png
 tap FX
 wait 200
-said BASS LFO
+said BASS EFFECTS
 spin K2 60
 wait 200
 shot groove_lfo.png
@@ -108,6 +108,19 @@ key 20 up
 release SEL
 wait 3200
 expect gmute 1
+# (0.10.15) PRESETS: the DJ filter (left: low); ALGORITHM: Pump; back to off
+turn PRESET -4
+wait 200
+said FILTER LOW
+turn PRESET 4
+wait 200
+said FILTER OFF
+turn ALGO 6
+wait 200
+said PUMP 30
+turn ALGO -6
+wait 200
+said PUMP OFF
 # (0.10.13) a punch-in latched (SEQ double-tapped), tapped again: its page; HOME: back to the lanes
 tap SEQ
 wait 100

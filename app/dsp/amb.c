@@ -43,11 +43,11 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Tension", 0, 100, 0},   {"Meter", 0, 1, 0},       {"Energy", 0, 100, 50},
     {"Lead", 0, EN_NLEAD - 1, 0}, {"Lead level", 0, 100, 40}, {"Lead tone", 0, 100, 50}, {"Glide", 0, 100, 20},
     {"Lead oct", -2, 2, 0},   {"Structure", 0, 100, 0}, {"Kit", 0, 6, 0},
-    {"Interval", 0, 4, 1},    {"Mix", 0, 100, 60},     {"Stop", 0, 100, 40},     {"Mix", 0, 100, 100},
-    {"Tone", 0, 100, 50},     {"Amount", 0, 100, 80},  {"Type", 0, 1, 0},        {"Amount", 0, 100, 50},
+    {"(free)", 0, 4, 1},      {"Depth", 0, 100, 85},   {"Vary", 0, 100, 0},      {"Amount", 0, 100, 50},
+    {"Tone", 0, 100, 50},     {"Amount", 0, 100, 80},  {"Pitch", 0, 100, 30},    {"Amount", 0, 100, 50},
     {"Surf", 0, 100, 0},      {"Melody", 0, EN_NMEL - 1, 0},
     {"Shimmer", 0, 100, 0},   {"Echo", 0, 100, 50},     {"Drive", 0, 100, 0},     {"Punch", 0, 100, 0},
-    {"Shimmer", 0, 100, 0},   {"Width", 0, 100, 50},    {"Scratch", 0, 100, 50},   {"Start", 0, 100, 30},
+    {"Res", 0, 100, 60},      {"Time", 0, 100, 35},     {"Size", 0, 2, 1},         {"Reverse", 0, 100, 30},
     {"Time", 0, 100, 50},     {"Type", 0, 1, 0},        {"Size", 0, 2, 1},        {"Vary", 0, 100, 0},
     {"Level", 0, 100, 70},    {"Space", 0, 100, 40},    {"Echo", 0, 100, 20},     {"Tone", 0, 100, 50},
 };
@@ -420,9 +420,7 @@ void en_param_text(int i, int v, char *b)
         s = v >= 4 ? "All" : v == 3 ? "5th + 8ve" : v == 2 ? "Octave" : v ? "Fifth" : "Shimmer";
     else if (i == P_FLTYPE)                      /* (0.8.14: ARP's Type) */
         s = v ? "Cloud" : "Throw";
-    else if (i == P_SCSIZE)                      /* (0.8.14: SEQ's Type) */
-        s = v ? "Shuffle" : "Glitch";
-    else if (i == P_SCPITCH)                     /* (0.8.14: its slices) */
+    else if (i == P_SCPITCH || i == P_STLEN)     /* (0.8.14: Glitch's slices; 0.10.15: Shuffle's) */
         s = v >= 2 ? "1/8" : v ? "1/16" : "1/32";
     else if (i == P_KIT)
         s = v == 6 ? "Boom bap" : v == 5 ? "Highlife" : v == 4 ? "Bright" : v == 3 ? "Lounge" : v == 2 ? "Brushes" : v ? "Backbeat" : "Soft";
@@ -690,7 +688,13 @@ volatile float en_pad_amp[EN_NPAD];
 
 static int16_t par[P_NPARAMS];
 static float g_semi[EN_GL];                          /* (0.10.6) Groove: each lane's LFO on pitch, now (semitones) */
-static uint8_t gsyn_w[EN_GL];                        /* and each lane's synth: 0 its own instrument, 1 Saw, 2 Square, 3 PWM */
+static uint8_t gsyn_w[EN_GL];
+static float g_pump_env;                         /* (0.10.15) Pump's envelope: 1 at a kick, falling */
+static float g_pump0, g_pump1;                   /* its duck at the chunk's start and end */
+static int8_t g_dj;                              /* (0.10.15) PRESETS's DJ filter: -50 low-pass .. 0 off .. 50 high-pass */
+static uint8_t g_pump;                           /* ALGORITHM's Pump, 0 .. 100 */
+static uint8_t g_lfx[EN_GL][4] = {{50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}};   /* (0.10.15)
+                                                  * each lane's Echo, Space, Grit, Wobble */                        /* and each lane's synth: 0 its own instrument, 1 Saw, 2 Square, 3 PWM */
 static void syn_on(int l, int note, float vel);
 static void syn_off(int l, int note);
 static void syn_all_off(void);
@@ -2558,6 +2562,8 @@ static void g_pub(int l)
 static void gdrum(int id, float v)               /* a Drums-lane sound */
 {
     const float r = mtof((float)(40 + (chord_pcs[0] + 8) % 12));   /* (the toms round the chord's root) */
+    if (id == 0)
+        g_pump_env = 1.0f;                       /* (0.10.15) Pump: the kick ducks the rest */
     switch (id) {
     case 0: drum_fire(0, v); break;
     case 1: snare_fire(v); break;
@@ -5590,7 +5596,7 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
             ts_r = 0.0f;
             ts = 2;
             ts_at = ts_pos;
-            ts_k0 = (float)par[P_STLEN];
+            ts_k0 = 50.0f;                       /* (0.10.15: no Scratch: Tape Stop is PLAY's) */
             if (ts_play == 1 && en_playing)
                 play_stop();
         }
@@ -5607,14 +5613,15 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
     /* (0.10.14) Filter (ENV), a DJ's: held, the whole sound swept down through a low-pass over Time (a quarter second
      * .. 4 s), as deep as Depth, ringing by Res; let go, back open in a third of a second */
     if (want & 1u)
-        dj_t = fm_minf(dj_t + (float)n / ((0.25f * fm_exp2f((float)par[P_HVWIDTH] * 0.04f)) * EN_SR), 1.0f);
+        dj_t = fm_minf(dj_t + (float)n / ((0.12f * fm_exp2f((float)par[P_HVWIDTH] * 0.05f)) * EN_SR), 1.0f);
     else
-        dj_t = fm_maxf(dj_t - (float)n / (0.3f * EN_SR), 0.0f);
-    {
-        const float s2 = dj_t * dj_t * (3.0f - 2.0f * dj_t), oct = 1.0f + 7.0f * (float)par[P_RVMIX] * 0.01f;
-        const float fc = fm_clampf(17000.0f * fm_exp2f(-oct * s2), 40.0f, 17000.0f), x = FM_PI * fc / EN_SR;
+        dj_t = fm_maxf(dj_t - (float)n / (0.25f * EN_SR), 0.0f);
+    {   /* (0.10.15: deeper, quicker, ringing: Time 0.12 .. 3.8 s (35: half a second), down as far as 60 Hz, Res to a
+         * whistle as it closes) */
+        const float s2 = dj_t * dj_t * (3.0f - 2.0f * dj_t), oct = 1.5f + 7.0f * (float)par[P_RVMIX] * 0.01f;
+        const float fc = fm_clampf(17000.0f * fm_exp2f(-oct * s2), 60.0f, 17000.0f), x = FM_PI * fc / EN_SR;
         dj_g = fm_sinf(x) / fm_cosf(x);
-        dj_k = 2.0f - 1.9f * (float)par[P_HVSHIM] * 0.01f * s2;
+        dj_k = 2.0f * fm_exp2f(-3.6f * (float)par[P_HVSHIM] * 0.01f * (0.25f + 0.75f * s2));
     }
     if (dj_t > 0.0f)
         want |= 1u;
@@ -5685,7 +5692,8 @@ static int gl_act, gl_sub;
 static float gl_t, gl_len, gl_at, gl_src, gl_rate, gl_roll;
 static void gl_seg(int resync)
 {
-    const int sz = par[P_SCPITCH] < 0 ? 0 : par[P_SCPITCH] > 2 ? 2 : par[P_SCPITCH];
+    const int szp = gl_shuf ? par[P_STLEN] : par[P_SCPITCH], sz = szp < 0 ? 0 : szp > 2 ? 2 : szp;   /* (0.10.15: Shuffle's
+                                                  * own Size, Amount, Vary) */
     uint32_t pos, h;
     if (resync) {
         if (sz == 2 && (sixteenth & 1u) && en_playing)
@@ -5698,22 +5706,31 @@ static void gl_seg(int resync)
     gl_t = 0.0f;
     gl_at = (float)rb_w;
     pos = (sz == 2 ? (sixteenth >> 1) : sixteenth * 2u + (uint32_t)gl_sub) % 64u;
-    h = fx_hash(pos * 2654435761u + (uint32_t)par[P_SCSPREAD] * 977u + (uint32_t)gl_shuf * 31u);
-    gl_act = (float)(h & 1023u) < (float)par[P_SCMIX] * 10.23f ? 1 + (int)(h >> 10) % 6 : 0;
+    h = fx_hash(pos * 2654435761u + (uint32_t)par[gl_shuf ? P_STRATE : P_SCSPREAD] * 977u + (uint32_t)gl_shuf * 31u);
+    gl_act = (float)(h & 1023u) < (float)par[gl_shuf ? P_STMIX : P_SCMIX] * 10.23f ? 1 + (int)(h >> 10) % 6 : 0;
     gl_rate = 0.5f;
     gl_src = gl_at;
     if (gl_act && gl_shuf) {                     /* Shuffle: a slice from 1..4 back (as the ring allows) */
         int back = 1 + (int)(h >> 14) % 4;
         while (back > 1 && (float)back * gl_len * 0.5f > (float)(RB_N - 600))
             back--;
+        const uint32_t h2 = fx_hash(h ^ 0x5bd1e995u);
         gl_src = gl_at - (float)back * gl_len * 0.5f;
-        gl_rate = gl_act == 5 ? 0.25f : gl_act == 6 ? -0.5f : 0.5f;
+        gl_rate = 0.5f;                          /* (0.10.15) Reverse: how often a slice plays backwards or at half speed */
+        if ((float)(h2 & 1023u) < (float)par[P_STPITCH] * 10.23f)
+            gl_rate = (h2 >> 10 & 1u) ? -0.5f : 0.25f;
         if (gl_rate < 0.0f)
             gl_src = gl_at - 1.0f;
     } else if (gl_act) {
+        const uint32_t h2 = fx_hash(h ^ 0x27d4eb2fu);
         gl_roll = gl_len * 0.5f * ((h >> 14 & 1u) ? 0.125f : 0.25f);
         if (gl_act == 6)
             gl_rate = 1.0f;                      /* an octave up */
+        if ((float)(h2 & 1023u) < (float)par[P_SCSIZE] * 10.23f) {   /* (0.10.15) Pitch: how often, how far, a slice
+                                                  * jumps: an octave up, a fifth up, a fourth down, an octave down */
+            static const float PM[4] = {2.0f, 1.5f, 0.75f, 0.5f};
+            gl_rate = 0.5f * PM[h2 >> 10 & 3u];
+        }
     }
 }
 
@@ -5739,8 +5756,8 @@ static float gl_sample(float *x, float *y)       /* one frame through Glitch / S
             v = rb_read(p);
             e = fm_minf(e, fm_minf(fx_mod(gl_rate * gl_t, gl_roll), gl_roll - fx_mod(gl_rate * gl_t, gl_roll)) * (1.0f / 24.0f));
             break;
-        case 2:                                  /* backwards */
-            v = rb_read(gl_at - 1.0f - 0.5f * gl_t);
+        case 2:                                  /* backwards (0.10.15: at its Pitch) */
+            v = rb_read(gl_at - 1.0f - gl_rate * gl_t);
             break;
         case 3: {                                /* gated at a quarter of the slice */
             float q = fx_mod(gl_t, gl_len * 0.25f);
@@ -5860,7 +5877,7 @@ static void fx_sample(float *l, float *r)        /* one frame of the whole sound
             v2 = z[1] + a2 * z[0] + a3 * v3;
             z[0] = 2.0f * v1 - z[0];
             z[1] = 2.0f * v2 - z[1];
-            in[c] += (v2 - in[c]) * w;
+            in[c] += (v2 * (0.55f + 0.225f * dj_k) - in[c]) * w;   /* (the ring's peak evened) */
         }
         x = in[0], y = in[1];
     }
@@ -5872,7 +5889,7 @@ static void fx_sample(float *l, float *r)        /* one frame of the whole sound
             float lag0 = (float)rb_w - ts_at, off;
             if (lag0 < 0.0f)
                 lag0 += (float)RB_N;
-            off = fm_clampf(((float)par[P_STLEN] - ts_k0) * 400.0f, -((float)RB_N - 300.0f - lag0), lag0 - 4.0f);   /* (a
+            off = fm_clampf((50.0f - ts_k0) * 400.0f, -((float)RB_N - 300.0f - lag0), lag0 - 4.0f);   /* (a
                                                   * click ~ 18 ms of sound; never past the writing, nor round to it) */
             float dd = ts_at + off - ts_pos;
             if (dd > (float)(RB_N / 2))
@@ -6111,6 +6128,20 @@ G_APART static void g_setting(int l, int what, int v)
     case 3: glfo_amt[l] = (uint8_t)(v > 100 ? 100 : v); break;
     case 4: glfo_shape[l] = (uint8_t)(v > 4 ? 4 : v); break;
     case 5: glfo_tgt[l] = (uint8_t)(v > 3 ? 3 : v); break;
+    case 6: g_dj = (int8_t)(v > 100 ? 50 : v - 50); break;   /* (0.10.15: sent +50) */
+    case 7: g_pump = (uint8_t)(v > 100 ? 100 : v); break;
+    case 8: case 9: case 10: case 11:
+        g_lfx[l][what - 8] = (uint8_t)(v > 100 ? 100 : v);
+        if (what == 11) {                        /* Wobble: the lane's LFO, its speed and what it moves the lane's own */
+            static const uint8_t RATE[EN_GL] = {3, 6, 5, 4, 8}, TGT[EN_GL] = {0, 1, 0, 0, 1};   /* Pad: its filter, a bar;
+                                                  * Keys: a chop, eighths; Bass: its filter, quarters (the wobble);
+                                                  * Drums: their filter, half notes; Lead: a tremolo, sixteenths */
+            glfo_rate[l] = RATE[l];
+            glfo_tgt[l] = TGT[l];
+            glfo_shape[l] = l == EN_GL_KEYS ? 3 : 0;
+            glfo_amt[l] = (uint8_t)(v > 100 ? 100 : v);
+        }
+        break;
     }
 }
 G_APART static void syn_on(int l, int note, float vel)
@@ -6195,6 +6226,13 @@ static float lfo_at(int l, float ph, int32_t cyc)  /* the shape at a point of it
 G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at the chunk's start and end */
 {
     int l;
+    {                                            /* (0.10.15) Pump: down at the kick, back over a third of a beat */
+        const float a = (float)g_pump * 0.009f;
+        g_pump0 = 1.0f - a * g_pump_env;
+        g_pump_env *= fm_expf(-(float)n / (0.3f * 4.0f * step_len));
+        g_pump_env = fm_flush(g_pump_env);
+        g_pump1 = 1.0f - a * g_pump_env;
+    }
     for (l = 0; l < EN_GL; l++) {
         const int P = GLFO_TICKS[glfo_rate[l]];
         float p0, p1;
@@ -6396,6 +6434,29 @@ G_APART static void lane_end(int l, uint32_t n)
     const float a = (float)glfo_amt[l] * 0.01f, v0 = glfo_v0[l], dv = (glfo_v1[l] - glfo_v0[l]) / (float)n;
     const int tg = glfo_tgt[l];
     uint32_t j;
+    {   /* (0.10.15) the lane's own: Grit (driven, then at the top coarser), Echo and Space (its sends, 0 .. twice),
+         * and the Pump (all but the drums ducked under the kick) */
+        const float gr = (float)g_lfx[l][2] * 0.01f, es = (float)g_lfx[l][0] * 0.02f, rs = (float)g_lfx[l][1] * 0.02f;
+        const float p0 = l == EN_GL_DRUMS ? 1.0f : g_pump0, dp = l == EN_GL_DRUMS ? 0.0f : (g_pump1 - g_pump0) / (float)n;
+        const float dr = 1.0f + 7.0f * gr, mk = (1.0f + 1.5f * gr) / dr;   /* (pushed in, brought back about level) */
+        const float q = gr > 0.5f ? 4.0f + 60.0f * (1.0f - gr) * 2.0f : 0.0f;   /* (the levels left, at the top) */
+        for (j = 0; j < n; j++) {
+            const float pg = p0 + dp * (float)j;
+            float x = mixl[j], y = mixr[j];
+            if (gr > 0.0f) {
+                x *= dr, y *= dr;
+                x = x / (1.0f + fm_fabsf(x)) * mk;
+                y = y / (1.0f + fm_fabsf(y)) * mk;
+                if (q > 0.0f) {
+                    x = (float)(int)(x * q) / q;
+                    y = (float)(int)(y * q) / q;
+                }
+            }
+            mixl[j] = x * pg, mixr[j] = y * pg;
+            esend[j] *= es * pg;
+            rsend[j] *= rs * pg;
+        }
+    }
     if (a > 0.0f && tg == 1) {                   /* Volume: down from full, by Amount */
         for (j = 0; j < n; j++) {
             const float g = 1.0f - a * (0.5f - 0.5f * (v0 + dv * (float)j));
@@ -6428,6 +6489,43 @@ G_APART static void lane_end(int l, uint32_t n)
     }
 }
 
+/* (0.10.15) Groove's DJ knob (PRESETS), on the whole groove: left of the middle a low-pass closing (to 70 Hz), right
+ * of it a high-pass opening (to 5 kHz), a little ringing; the middle: off. Glided (a fifth of a second) */
+static float g_djv, g_djw, g_djg = 3.0f, g_djk = 1.2f, g_djs[4];
+static int g_djhp;
+static void g_dj_chunk(uint32_t n)
+{
+    const float k = fm_minf((float)n / (0.2f * EN_SR), 1.0f), t = en_g_on ? (float)g_dj * 0.02f : 0.0f;
+    float fc, x;
+    int i;
+    g_djv += (t - g_djv) * k;
+    g_djw += ((fm_fabsf(g_djv) > 0.02f ? 1.0f : 0.0f) - g_djw) * k;
+    g_djhp = g_djv > 0.0f;
+    fc = g_djhp ? 20.0f * fm_exp2f(8.0f * g_djv) : 17000.0f * fm_exp2f(-7.9f * -g_djv);
+    fc = fm_clampf(fc, 20.0f, 17000.0f);
+    x = FM_PI * fc / EN_SR;
+    g_djg = fm_sinf(x) / fm_cosf(x);
+    g_djk = 2.0f - 1.2f * fm_fabsf(g_djv);
+    for (i = 0; i < 4; i++)
+        g_djs[i] = fm_flush(g_djs[i]);
+}
+static void g_dj_sample(float *l, float *r)
+{
+    const float a1 = 1.0f / (1.0f + g_djg * (g_djg + g_djk)), a2 = g_djg * a1, a3 = g_djg * a2;
+    float *in[2];
+    int c;
+    in[0] = l, in[1] = r;
+    for (c = 0; c < 2; c++) {
+        float *z = &g_djs[2 * c], v1, v2, v3, o;
+        v3 = *in[c] - z[1];
+        v1 = a1 * z[0] + a2 * v3;
+        v2 = z[1] + a2 * z[0] + a3 * v3;
+        z[0] = 2.0f * v1 - z[0];
+        z[1] = 2.0f * v2 - z[1];
+        o = g_djhp ? *in[c] - g_djk * v1 - v2 : v2;
+        *in[c] += (o - *in[c]) * g_djw;
+    }
+}
 G_APART static void render_groove(uint32_t n)   /* (0.10.6) Groove: each lane alone, its synth with it, its LFO on it */
 {
     lane_begin(n);
@@ -6478,6 +6576,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     }
     render_surf(n);
     render_buzz(n);
+    const int pumping = en_g_on && g_pump;
     for (j = 0; j < n; j++) {
         float wl, wr, l, r, el, er, xl, xr, tw = 0.0f;
         if (thr > 0.0005f) {                     /* (0.8.14) Throw: the sound (Tone's colour) into the echo and the
@@ -6489,9 +6588,15 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         }
         echoes(esend[j] * eg + tw * 0.6f, &el, &er, &xl, &xr);
         reverb((rsend[j] * rg + (el + er + xl + xr) * 0.35f * fm_maxf(rev_send, 0.3f * thr) + tw * 0.6f) * 0.8f, &wl, &wr);
+        if (pumping) {                           /* (0.10.15) Pump: the echoes and the reverb ducked too */
+            const float pg = g_pump0 + (g_pump1 - g_pump0) * (float)j / (float)n;
+            el *= pg, er *= pg, xl *= pg, xr *= pg, wl *= pg, wr *= pg;
+        }
         l = (mixl[j] + 0.75f * el + 0.3f * xl + 1.3f * wl) * 0.36f;
         r = (mixr[j] + 0.75f * er + 0.3f * xr + 1.3f * wr) * 0.36f;
         fx_sample(&l, &r);                       /* the punch-ins */
+        if (g_djw > 0.0005f)                     /* (0.10.15) Groove's DJ knob (PRESETS) */
+            g_dj_sample(&l, &r);
         l *= gain * en_fade;
         r *= gain * en_fade;
         out[2 * j] = (int32_t)(fm_tanhf(l) * 8300000.0f);
@@ -6608,6 +6713,8 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         control(k);
         if (__builtin_expect(en_g_on, 0))
             g_lfo_chunk(k);
+        if (__builtin_expect(en_g_on || g_djw > 0.0f, 0))
+            g_dj_chunk(k);
         if (!en_g_on)
             ans_tick(k);
         render_chunk(out, k, gain);

@@ -55,9 +55,9 @@ press ENV
 wait 100
 expect view 18
 spin K2 30
-expect par53 30
+expect par53 90
 spin K3 -20
-expect par54 30
+expect par54 15
 wait 2000
 release ENV
 # (0.8.14) Throw / Cloud's Type: Cloud
