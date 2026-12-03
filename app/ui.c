@@ -2093,9 +2093,9 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 ui.gpage = (uint8_t)((ui.gpage + 1) % 3);   /* (0.10.14: and a third, the whole groove's) */
                 g_knobs();
                 if (ui.gpage == 2)
-                    say("GROOVE", "TEMPO, QUANTIZE, REVERB, ECHO");
+                    say("GROOVE", "TEMPO, QUANTIZE");
                 else
-                    say(G_LANE[lane], ui.gpage ? "EFFECTS: ECHO, SPACE, GRIT, WOBBLE" : "SOUND");
+                    say(G_LANE[lane], ui.gpage ? "EFFECTS" : "SOUND");
             }
             break;
         case B_OCTDN: case B_OCTUP:              /* (0.10.3) the lane an octave */
