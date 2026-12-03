@@ -94,6 +94,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | Keys | The keys are the scale, and they light up for the notes in it. Press a key to add its note or take it out. Every octave of a note is the same key. The root always stays, and the scale keeps at least three notes. |
 | PLAY | Grows or rests the garden. AMB-1 starts growing by itself when you switch it on. When it rests, the sounds slowly fade out and the reverb rings away. PLAY is lit green while it grows. |
 | REC | Freezes the chord. The reverb rings on forever, while the bells and pulse go on dry above it. Press REC again to thaw. It's lit while frozen. |
+| REC + EDIT, held | (0.10.11) Every lane cleared: a new groove |
 | EDIT | Moves to the next chord at the start of the next bar, or right away while resting. |
 | HOME | Opens the Garden page, for the whole garden. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. |
@@ -407,13 +408,13 @@ PRESETS' and ALGORITHM's values, the keys held, and the last message sent.
 GLO twice opens the modes; **G** is Groove. It stands on its own (0.10.5): its own tempo (90 at first, or set by
 your first loop), its own sounds and space, nothing from the story, and it starts from silence. Nothing in it moves
 by itself. Groove keeps its sounds and tempo for the next visit while the FM-1 is on; going back to StoryBox brings
-the story back exactly as it was. Four lanes, each its own loop and length, all on one clock: Pad, Keys, Bass,
-Drums.
+the story back exactly as it was. Five lanes, each its own loop and length, all on one clock: Pad, Keys, Bass,
+Drums, and Lead (0.10.11: the story's lead instruments or a synth, over the groove: played live, or recorded with REC like the rest).
 
 | Control | In Groove |
 | --- | --- |
 | PRESETS | Picks the lane; the keys play it |
-| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Sound, past each lane's own sounds (0.10.6): Saw (0.10.7: grainy and harsh: two raw saws, driven, coarse like an old sampler), Square and PWM (a square whose width breathes), and Whine (0.10.8: West Coast's high sliding lead: one note at a time, gliding to each next note while the last still sounds, its vibrato swelling in as it's held; best on Keys, higher by OCT+), classic synths through a resonant filter: the fourth knob is then Cutoff. Pad holds, Keys plucks, Bass is one voice that slides by Glide. Keys: the bell, ringing out. Bass: the bass, held as long as you hold it (Acid plays as Synth here). How long each note was held loops too |
+| The keys (Pad, Keys, Bass) | Notes, F3 up, in the lane's octave (0.10.3). Pad (0.10.5): exactly the notes you play, up to four at once (a fifth takes the oldest), held as long as you hold them: play your own chords, or build them up over overdubs; Rhodes, Voices, Strings or Organ. Sound, past each lane's own sounds (0.10.11): Square, PWM (a square whose width breathes), Whine (West Coast's high sliding lead: one note at a time, gliding to each next note while the last still sounds, its vibrato swelling in), Clav (funky, plucked), DX EP (the 80s FM electric piano), Wurli (reedy, barking when played, its tremolo), Brass (two saws, the filter barking open, a scoop into the note), Reese (two saws beating slowly: one voice, sliding), Choir (an "ah": Cutoff moves the vowel from "oo" to "ah"); the fourth knob is then Cutoff. |
 | OCT- / OCT+ | The picked lane an octave down or up (0.10.3; at first Keys up one, Bass down one) |
 | The keys (Drums) | White keys: kick, snare, hat, open hat, shaker, ride, three toms, two bells, then kick, snare, hat, open hat, ride again; each black key: the white one to its left, softer |
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
@@ -425,7 +426,7 @@ Drums.
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | SELECT | Tempo |
 | ALGORITHM | Quantize: Off, Light (halfway to the sixteenth; at first), Tight. With a Length set, a step tighter (0.10.1) |
-| SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums. Out and in land on the next bar |
+| SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums, D#5 Lead (0.10.11). Out and in land on the next bar. The mute keys light: a lane heard bright, out dim, waiting for the bar blinking (the keys otherwise lit softly in Groove) |
 | HOME | The four lanes; on Drums, its key map too. Notes are drawn high or low by pitch, long by how long they're held |
 | ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
 | GLO twice | The modes (F: back to StoryBox) |

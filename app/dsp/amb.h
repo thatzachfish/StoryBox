@@ -167,8 +167,8 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 
 /* (0.10) Groove mode: live loops played on the keys over one clock; the story's own parts rest. Four lanes, each its
  * own length (1 .. 64 beats): Chords, Keys, Bass, Drums. Recorded as notes (96 to a beat), not sound */
-#define EN_GL 4
-enum { EN_GL_CHORDS, EN_GL_KEYS, EN_GL_BASS, EN_GL_DRUMS };
+#define EN_GL 5                                 /* (0.10.11: Lead, the fifth) */
+enum { EN_GL_CHORDS, EN_GL_KEYS, EN_GL_BASS, EN_GL_DRUMS, EN_GL_LEAD };
 #define EN_GPPQ 96
 enum { EN_GREC, EN_GCLEAR, EN_GUNDO, EN_GREDO };   /* en_grec's commands: REC (start, close, overdub, stop) ... */
 enum { EN_GS_EMPTY, EN_GS_PLAY, EN_GS_REC, EN_GS_DUB, EN_GS_ARM };   /* (0.10.1: armed, waiting for the first note) */
@@ -181,7 +181,8 @@ void en_grec(int lane, int cmd);
 void en_glen(int lane, int beats);             /* 0: Auto (as long as you play) */
 void en_gmute(int lane);                       /* out / in, on the next bar */
 void en_gquant(int q);
-void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Saw, 2 Square, 3 PWM, 4 Whine), 1 cutoff,
+void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Square, 2 PWM, 3 Whine, 4 Clav, 5 DX EP,
+                                                  * 6 Wurli, 7 Brass, 8 Reese, 9 Choir), 1 cutoff,
                                                   * 2 LFO speed (0 Free, 1 4 bars .. 9 1/16T), 3 amount, 4 shape, 5 moves */                         /* 0 off, 1 light, 2 tight */
 const en_gev_t *en_gevents(int lane, int *n);
 extern volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];

@@ -541,7 +541,40 @@ int main(void)
                 en_gnote(EN_GL_BASS, 36, 0, 0);
                 run_n(B / 2u);
             }
-            en_gset(EN_GL_CHORDS, 0, 1);         /* a saw pad, four notes */
+            {                                    /* (0.10.11) the groove-box classics: each heard on the Keys lane, none
+                                                  * broken; the Lead lane, its own sound and a synth */
+                static const char *const NM[10] = {"", "Square", "PWM", "Whine", "Clav", "DX EP", "Wurli", "Brass", "Reese", "Choir"};
+                float lw;
+                int ok = 1;
+                for (w = 1; w <= 9; w++) {
+                    en_gset(EN_GL_KEYS, 0, w);
+                    en_gnote(EN_GL_KEYS, 60, 100, 1);
+                    en_gnote(EN_GL_KEYS, 67, 100, 1);
+                    lw = g_rms(B / 2u, &bad);
+                    en_gnote(EN_GL_KEYS, 60, 0, 0);
+                    en_gnote(EN_GL_KEYS, 67, 0, 0);
+                    run_n(B);
+                    if (!(lw > 2.5f * q + 1000.0f) || lw > 4000000.0f) {
+                        printf("  %s: %.0f\n", NM[w], (double)lw);
+                        ok = 0;
+                    }
+                }
+                en_gset(EN_GL_KEYS, 0, 0);
+                CHECK(ok && !bad, "Groove: Square .. Choir each heard on Keys, none broken (quiet %.0f)", (double)q);
+                en_gnote(EN_GL_LEAD, 72, 100, 1);
+                lw = g_rms(B / 2u, &bad);
+                en_gnote(EN_GL_LEAD, 72, 0, 0);
+                run_n(B);
+                en_gset(EN_GL_LEAD, 0, 3);
+                en_gnote(EN_GL_LEAD, 72, 100, 1);
+                lv[0] = g_rms(B / 2u, &bad);
+                en_gnote(EN_GL_LEAD, 72, 0, 0);
+                en_gset(EN_GL_LEAD, 0, 0);
+                run_n(2u * B);
+                CHECK(!bad && lw > 4.0f * q + 1000.0f && lv[0] > 4.0f * q + 1000.0f,
+                      "Groove: the Lead lane heard, its own sound and the Whine (%.0f, %.0f)", (double)lw, (double)lv[0]);
+            }
+            en_gset(EN_GL_CHORDS, 0, 1);         /* a square pad, four notes */
             en_gnote(EN_GL_CHORDS, 60, 100, 1);
             en_gnote(EN_GL_CHORDS, 64, 100, 1);
             en_gnote(EN_GL_CHORDS, 67, 100, 1);
@@ -550,7 +583,7 @@ int main(void)
             lv[0] = g_rms(B, &bad);
             CHECK(!bad && lv[1] > 4.0f * q + 1000.0f && lv[2] > 4.0f * q + 1000.0f && lv[3] > 4.0f * q + 1000.0f
                   && lv[0] > 4.0f * q + 1000.0f && lv[0] < 3000000.0f,
-                  "Groove: Saw, Square, PWM bass and a saw pad heard (%.0f %.0f %.0f %.0f, quiet %.0f)", (double)lv[1], (double)lv[2], (double)lv[3], (double)lv[0], (double)q);
+                  "Groove: Square, PWM, Whine bass and a square pad heard (%.0f %.0f %.0f %.0f, quiet %.0f)", (double)lv[1], (double)lv[2], (double)lv[3], (double)lv[0], (double)q);
             en_gset(EN_GL_CHORDS, 2, 5);         /* a square on Volume, every beat: it chops */
             en_gset(EN_GL_CHORDS, 4, 3);
             en_gset(EN_GL_CHORDS, 5, 1);

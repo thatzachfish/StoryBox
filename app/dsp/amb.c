@@ -647,12 +647,12 @@ void en_lead_on(int note, int vel) { post(C_LON, note & 127, vel & 127); }
 void en_lead_off(int note) { post(C_LOFF, note & 127, 0); }
 void en_answer(int amount) { post(C_ANS, 0, amount < 0 ? 0 : amount > 100 ? 100 : amount); }
 void en_groove(int on) { post(C_GROOVE, on ? 1 : 0, 0); }
-void en_gnote(int lane, int note, int vel, int on) { post(C_GNOTE, (lane & 3) | (on ? 4 : 0), (note & 127) | (vel & 127) << 7); }
-void en_grec(int lane, int cmd) { post(C_GREC, lane & 3, cmd); }
-void en_glen(int lane, int beats) { post(C_GLEN, lane & 3, beats < 0 ? 0 : beats > 64 ? 64 : beats); }
-void en_gmute(int lane) { post(C_GMUTE, lane & 3, 0); }
+void en_gnote(int lane, int note, int vel, int on) { post(C_GNOTE, (lane & 7) | (on ? 8 : 0), (note & 127) | (vel & 127) << 7); }
+void en_grec(int lane, int cmd) { post(C_GREC, lane & 7, cmd); }
+void en_glen(int lane, int beats) { post(C_GLEN, lane & 7, beats < 0 ? 0 : beats > 64 ? 64 : beats); }
+void en_gmute(int lane) { post(C_GMUTE, lane & 7, 0); }
 void en_gquant(int q) { post(C_GQ, 0, q); }
-void en_gset(int lane, int what, int v) { post(C_GSET, (lane & 3) | (what & 15) << 2, v); }
+void en_gset(int lane, int what, int v) { post(C_GSET, (lane & 7) | (what & 15) << 3, v); }
 const char *const EN_MEL_NAME[EN_NMEL] = {"Bells", "Kalimba", "Marimba", "Vibes", "Guitar", "Glass", "Felt piano", "Koto"};   /* (0.8.19: Slide,
                                                   * Music box, Banjo became Guitar, Felt piano, Koto) */
 const char *const EN_LEAD_NAME[EN_NLEAD] = {"Kalimba", "Bell", "Flute", "Guitar", "Rhodes", "Violin", "Cello", "Slide"};
@@ -688,8 +688,8 @@ volatile uint8_t en_pad_note[EN_NPAD];
 volatile float en_pad_amp[EN_NPAD];
 
 static int16_t par[P_NPARAMS];
-static float g_semi[4];                          /* (0.10.6) Groove: each lane's LFO on pitch, now (semitones) */
-static uint8_t gsyn_w[4];                        /* and each lane's synth: 0 its own instrument, 1 Saw, 2 Square, 3 PWM */
+static float g_semi[EN_GL];                          /* (0.10.6) Groove: each lane's LFO on pitch, now (semitones) */
+static uint8_t gsyn_w[EN_GL];                        /* and each lane's synth: 0 its own instrument, 1 Saw, 2 Square, 3 PWM */
 static void syn_on(int l, int note, float vel);
 static void syn_off(int l, int note);
 static void syn_all_off(void);
@@ -2511,7 +2511,8 @@ static void play_start(int from_top);
  * notes live in the pool (the tape echo gave up 0.4 s for them): 1024, shared out between the lanes */
 #define GEV_N 1024
 static en_gev_t gev[GEV_N] EN_POOL;
-static const uint16_t GOFF[EN_GL] = {0, 160, 416, 608}, GCAP[EN_GL] = {160, 256, 192, 416};
+static const uint16_t GOFF[EN_GL] = {0, 160, 384, 544, 896}, GCAP[EN_GL] = {160, 224, 160, 352, 128};   /* (0.10.11: Lead's
+                                                  * from the others') */
 typedef struct {
     uint16_t n, base, len, want;                 /* notes; the recorded loop (ticks, 0: none), as it plays; Length set
                                                   * (beats, 0 Auto) */
@@ -2539,8 +2540,9 @@ static struct { int8_t lane, note; int32_t due; } goffq[24];   /* (0.10.3) relea
 
 const en_gev_t *en_gevents(int lane, int *n)
 {
-    *n = gl[lane & 3].n;
-    return &gev[GOFF[lane & 3]];
+    lane = lane < 0 || lane >= EN_GL ? 0 : lane;
+    *n = gl[lane].n;
+    return &gev[GOFF[lane]];
 }
 static void g_pub(int l)
 {
@@ -2635,12 +2637,14 @@ static void g_sound(int lane, int note, int vel)  /* a lane's note, heard */
     const float v = (float)vel * (1.0f / 127.0f);
     if (lane == EN_GL_DRUMS)
         gdrum(note, v);
-    else if (gsyn_w[lane & 3])                   /* (0.10.6) a synth sound */
+    else if (gsyn_w[lane])                       /* (0.10.6) a synth sound */
         syn_on(lane, note, v);
     else if (lane == EN_GL_KEYS)
         bell_voice(1, note, 0.25f + 0.65f * v, 0);
     else if (lane == EN_GL_BASS)
         g_bass_on(note, v);
+    else if (lane == EN_GL_LEAD)                 /* (0.10.11) the Lead: the story's lead instruments */
+        lead_note_on(note, vel);
     else
         g_pad_on(note, v);
     en_g_glow[lane] = 1.0f;
@@ -2655,6 +2659,8 @@ static void g_sound_off(int lane, int note)      /* (0.10.3) its release (the ba
         bass.midi_note = 0;
     } else if (lane == EN_GL_CHORDS)
         g_pad_off(note);
+    else if (lane == EN_GL_LEAD)
+        lead_note_off(note);
 }
 static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or after tick t */
 {
@@ -3181,15 +3187,17 @@ static void drain(void)
         case C_LON: call_on(a, b ? b : 100); break;
         case C_LOFF: call_off(a); break;
         case C_GROOVE: g_set(a); break;
-        case C_GNOTE: g_note(a & 3, b & 127, b >> 7 & 127, a >> 2 & 1); break;
-        case C_GREC: g_rec(a, b); break;
-        case C_GLEN: g_len(a, b); break;
+        case C_GNOTE: if ((a & 7) < EN_GL) g_note(a & 7, b & 127, b >> 7 & 127, a >> 3 & 1); break;
+        case C_GREC: if (a < EN_GL) g_rec(a, b); break;
+        case C_GLEN: if (a < EN_GL) g_len(a, b); break;
         case C_GMUTE:
-            gl[a].pend ^= 1u;
-            g_pub(a);
+            if (a < EN_GL) {
+                gl[a].pend ^= 1u;
+                g_pub(a);
+            }
             break;
         case C_GQ: g_q = (uint8_t)(b < 0 ? 0 : b > 2 ? 2 : b); break;
-        case C_GSET: g_setting(a & 3, a >> 2, b); break;
+        case C_GSET: if ((a & 7) < EN_GL) g_setting(a & 7, a >> 3, b); break;
         case C_ANS:
             ans_amt = (float)b * 0.01f;
             if (!b)
@@ -5937,22 +5945,39 @@ static void crush(uint32_t n)                    /* (0.7: Punch, in Crush's plac
 
 
 /* ------------------------------------------------------ (0.10.6) Groove's synths and each lane's LFO --- */
-/* The synths: Saw (two, a hair apart: thick), Square, PWM (a square whose width breathes: the chewy one), each through
- * its own resonant low-pass with an envelope on it. Six voices, shared by the lanes: Pad holds (up to four), Keys
- * plucks, Bass is one voice, sliding by Glide. The lane's Cutoff knob sets the filter; its LFO can move it */
+/* The synths (0.10.11, the Saw gone: groove-box classics in its place), each a recipe: an oscillator, a filter, an
+ * envelope. Square; PWM (a square whose width breathes); Whine (West Coast's lead); Clav (a funky pulse, plucked through
+ * a peaky filter); DX EP (the 80s FM piano: a sine bending a sine, a tine's ping as it's struck); Wurli (a reedier
+ * electric piano, its bark when pushed, its tremolo); Brass (two saws, the filter barking open, a scoop up into the
+ * note); Reese (two saws beating slowly: the drum and bass bass); Choir (two saws through an "ah"'s two formants,
+ * Cutoff its vowel). Six voices, shared by the lanes; the Bass lane, the Whine and the Reese one voice, sliding */
 #define NSYN 6
+#define NSYNW 10                                 /* 0 the lane's own sound, then the nine */
+enum { SW_SQUARE = 1, SW_PWM, SW_WHINE, SW_CLAV, SW_DXEP, SW_WURLI, SW_BRASS, SW_REESE, SW_CHOIR };
 typedef struct {
-    float ph0, ph1, inc, inc_t, amp, fenv, lo, bd, vel, gh;
+    float ph0, ph1, inc, inc_t, amp, fenv, lo, bd, vel, gh, lo2, bd2;
     uint8_t on, held, note, lane, att;
     uint32_t age;
 } syn_t;
+typedef struct { float att, dec, sus, rel, ft, fa, q, lvl; uint8_t mono; } spatch_t;   /* s; s; 0..1; s; s; octaves */
+static const spatch_t SP[NSYNW] = {
+    {0.01f, 1.0f, 1.0f, 0.2f, 0.3f, 1.0f, 1.0f, 0.3f, 0},
+    {0.003f, 0.6f, 0.7f, 0.2f, 0.25f, 2.5f, 1.0f, 0.3f, 0},       /* Square */
+    {0.02f, 1.0f, 0.9f, 0.4f, 0.8f, 1.5f, 1.1f, 0.24f, 0},        /* PWM */
+    {0.01f, 1.0f, 1.0f, 0.14f, 0.3f, 0.4f, 1.0f, 0.3f, 1},        /* Whine */
+    {0.001f, 0.35f, 0.12f, 0.04f, 0.07f, 3.8f, 0.45f, 0.42f, 0},  /* Clav */
+    {0.001f, 1.8f, 0.04f, 0.35f, 0.5f, 0.0f, 1.4f, 0.27f, 0},     /* DX EP */
+    {0.002f, 1.2f, 0.3f, 0.2f, 0.25f, 1.0f, 1.2f, 0.3f, 0},       /* Wurli */
+    {0.035f, 0.7f, 0.75f, 0.15f, 0.22f, 2.2f, 1.1f, 0.33f, 0},    /* Brass */
+    {0.008f, 1.0f, 1.0f, 0.1f, 0.4f, 0.8f, 0.8f, 0.42f, 1},       /* Reese */
+    {0.22f, 1.0f, 1.0f, 0.6f, 1.0f, 0.0f, 0.2f, 0.85f, 0}};       /* Choir */
 static syn_t syn[NSYN];
 static uint32_t syn_clock;
-static uint8_t gsyn_cut[4] = {55, 65, 40, 50};
+static uint8_t gsyn_cut[EN_GL] = {55, 65, 40, 50, 60};
 /* the LFOs: Speed (Free, or 4 bars down to 1/16 triplets, on the loop's clock), Amount, Shape, and what it moves */
-static uint8_t glfo_rate[4] = {4, 5, 6, 7}, glfo_amt[4], glfo_shape[4], glfo_tgt[4];
-static float glfo_v0[4], glfo_v1[4], glfo_free[4];
-static float glf[4][8];                          /* each lane's filter: dry L, R, the reverb's, the echo's (two poles) */
+static uint8_t glfo_rate[EN_GL] = {4, 5, 6, 7, 5}, glfo_amt[EN_GL], glfo_shape[EN_GL], glfo_tgt[EN_GL];
+static float glfo_v0[EN_GL], glfo_v1[EN_GL], glfo_free[EN_GL];
+static float glf[EN_GL][8];                          /* each lane's filter: dry L, R, the reverb's, the echo's (two poles) */
 static float aside_rs[BLK], aside_es[BLK];
 static const uint16_t GLFO_TICKS[10] = {0, 1536, 768, 384, 192, 96, 48, 32, 24, 16};
 
@@ -5964,7 +5989,7 @@ G_APART static void g_setting(int l, int what, int v)
         int i;
         if (l == EN_GL_DRUMS)
             break;
-        gsyn_w[l] = (uint8_t)(v > 4 ? 4 : v);
+        gsyn_w[l] = (uint8_t)(v > NSYNW - 1 ? NSYNW - 1 : v);
         for (i = 0; i < NSYN; i++)               /* (a sound changed: its held notes let go) */
             if (syn[i].lane == l)
                 syn[i].held = 0;
@@ -5982,12 +6007,13 @@ G_APART static void syn_on(int l, int note, float vel)
     int i, k = -1, legato = 0;
     syn_t *v;
     for (i = 0; i < NSYN; i++)                   /* the bass: its one voice; the others: this note again */
-        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || gsyn_w[l] == 4 || syn[i].note == note))
+        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || SP[gsyn_w[l]].mono || syn[i].note == note))
             k = i;
-    if (k >= 0 && l == EN_GL_BASS && syn[k].held && syn[k].amp > 0.05f)
+    if (k >= 0 && l == EN_GL_BASS && !SP[gsyn_w[l]].mono && syn[k].held && syn[k].amp > 0.05f)
         legato = 1;
-    if (k >= 0 && gsyn_w[l] == 4 && syn[k].amp > 0.05f)
-        legato = 2;                              /* (0.10.8) the Whine: one voice, sliding to each note while it sounds */
+    if (k >= 0 && SP[gsyn_w[l]].mono && syn[k].amp > 0.05f)
+        legato = 2;                              /* (0.10.8) the Whine (0.10.11: the Reese): one voice, sliding to each
+                                                  * note while it sounds */
     for (i = 0; i < NSYN && k < 0; i++)
         if (!syn[i].on)
             k = i;
@@ -6000,9 +6026,9 @@ G_APART static void syn_on(int l, int note, float vel)
     if (!legato || (legato == 1 && par[P_GLIDE] < 2))
         v->inc = v->inc_t;
     if (!v->on || v->lane != l) {
-        v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = v->gh = 0.0f, v->amp = 0.0f;
+        v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = v->gh = v->lo2 = v->bd2 = 0.0f, v->amp = 0.0f;
     }
-    if (gsyn_w[l] == 4)
+    if (gsyn_w[l] == SW_WHINE || gsyn_w[l] == SW_CHOIR)
         v->gh = 0.0f;                            /* (the Whine's vibrato: waits, then swells, each note) */
     if (!legato) {
         v->fenv = 1.0f;
@@ -6058,7 +6084,7 @@ static float lfo_at(int l, float ph, int32_t cyc)  /* the shape at a point of it
 G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at the chunk's start and end */
 {
     int l;
-    for (l = 0; l < 4; l++) {
+    for (l = 0; l < EN_GL; l++) {
         const int P = GLFO_TICKS[glfo_rate[l]];
         float p0, p1;
         int32_t c0, c1;
@@ -6068,7 +6094,7 @@ G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at t
             continue;
         }
         if (!P) {                                /* Free: its own slow time (about 7 s around) */
-            static int32_t fc[4];
+            static int32_t fc[EN_GL];
             p0 = glfo_free[l];
             c0 = fc[l];
             if (en_playing)
@@ -6096,45 +6122,50 @@ G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at t
 }
 G_APART static void render_syn(int l, uint32_t n)
 {
-    static const float ATT[3] = {0.03f, 0.002f, 0.003f}, REL[3] = {0.45f, 0.25f, 0.06f};   /* s: Pad, Keys, Bass */
-    static const float SUS[3] = {1.0f, 0.18f, 1.0f}, DEC[3] = {1.0f, 0.45f, 1.0f}, FT[3] = {1.2f, 0.16f, 0.22f};
-    static const float FA[3] = {1.5f, 3.5f, 3.0f}, Q[3] = {1.25f, 1.0f, 0.6f}, LV[3] = {0.3f, 0.3f, 0.42f};
-    const int li = l > 2 ? 2 : l;
-    const float ka = 1.0f - fm_expf(-1.0f / (ATT[li] * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (REL[li] * EN_SR));
-    const float kd = 1.0f - fm_expf(-1.0f / (DEC[li] * EN_SR)), kf = fm_expf(-32.0f / (FT[li] * EN_SR));
-    const float lvl = (float)par[l == 0 ? P_PAD : l == 1 ? P_BELLS : P_BASS] * 0.01f * LV[li];
+    const int w = gsyn_w[l] < NSYNW ? gsyn_w[l] : 0;
+    const spatch_t *P = &SP[w];
+    const float ka = 1.0f - fm_expf(-1.0f / (P->att * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (P->rel * EN_SR));
+    const float kd = 1.0f - fm_expf(-1.0f / (P->dec * EN_SR)), kf = fm_expf(-32.0f / (P->ft * EN_SR));
+    const float lvl = (float)par[l == 0 ? P_PAD : l == 1 ? P_BELLS : l == 2 ? P_BASS : P_LLEVEL] * 0.01f * P->lvl *
+                      (l == EN_GL_LEAD ? 2.0f : 1.0f);   /* (the Lead over the groove: up front) */
     const float la = glfo_tgt[l] == 0 ? (float)glfo_amt[l] * 0.01f : 0.0f;
-    const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f));
-    const float gk = par[P_GLIDE] > 1 ? 1.0f - fm_expf(-1.0f / ((0.005f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : 1.0f;
-    const int w = gsyn_w[l];
-    /* (0.10.8) the Whine (West Coast's lead, a Minimoog's): held whole, its own slide (90 ms, longer by Glide), a
-     * lighter filter envelope */
-    const float sus = w == 4 ? 1.0f : SUS[li], krr = w == 4 ? 1.0f - fm_expf(-1.0f / (0.14f * EN_SR)) : kr;
-    const float fa = w == 4 ? 0.4f : FA[li];
-    const float gw = w == 4 ? 1.0f - fm_expf(-1.0f / ((0.09f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : gk;
+    const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f)), cut = (float)gsyn_cut[l];
+    const float gk = l == EN_GL_BASS && !P->mono && par[P_GLIDE] > 1 ?
+                     1.0f - fm_expf(-1.0f / ((0.005f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) :
+                     P->mono ? 1.0f - fm_expf(-1.0f / ((0.09f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : 1.0f;
+    const float rs = l == EN_GL_BASS ? 0.05f : 0.45f, es = l == EN_GL_BASS ? 0.0f : 0.3f;
     int i;
     for (i = 0; i < NSYN; i++) {
         syn_t *v = &syn[i];
-        const float pan = l == 2 ? 0.0f : (float)(i % 3 - 1) * 0.35f;
+        const float pan = l == EN_GL_BASS ? 0.0f : (float)(i % 3 - 1) * 0.35f;
         const float gl = 1.0f - fm_maxf(pan, 0.0f), gr = 1.0f + fm_minf(pan, 0.0f);
-        float f = 0.5f, q = Q[li];
+        float f = 0.5f, f2 = 0.3f, idx = 0.5f, tine = 0.0f;
         uint32_t j;
         if (!v->on || v->lane != l)
             continue;
         for (j = 0; j < n; j++) {
-            float x, inc;
-            if (!(j & 31u)) {                    /* the filter's corner, every 32 samples */
+            float x, o, inc;
+            if (!(j & 31u)) {                    /* the filter's corner and the FM's depth, every 32 samples */
                 const float lv = la > 0.0f ? glfo_v0[l] + (glfo_v1[l] - glfo_v0[l]) * (float)j / (float)n : 0.0f;
-                float fc = 70.0f * fm_exp2f((float)gsyn_cut[l] * 0.066f + fa * v->fenv + 5.0f * la * lv);
-                fc = fm_clampf(fc, 30.0f, 7000.0f);
-                f = 2.0f * FM_PI * fc * (1.0f / EN_SR);
-                f = f * (1.0f - f * f * (1.0f / 24.0f));
+                if (w == SW_CHOIR) {             /* the vowel: "oo" (Cutoff 0) to "ah" (100), its two formants */
+                    const float t = fm_clampf(cut * 0.01f + 0.4f * la * lv, 0.0f, 1.0f);
+                    f = 2.0f * FM_PI * (330.0f + 420.0f * t) * (1.0f / EN_SR);
+                    f2 = 2.0f * FM_PI * (720.0f + 520.0f * t) * (1.0f / EN_SR);
+                } else {
+                    float fc = 70.0f * fm_exp2f(cut * 0.066f + P->fa * v->fenv + 5.0f * la * lv);
+                    fc = fm_clampf(fc, 30.0f, 7000.0f);
+                    f = 2.0f * FM_PI * fc * (1.0f / EN_SR);
+                    f = f * (1.0f - f * f * (1.0f / 24.0f));
+                }
+                idx = (w == SW_DXEP ? 0.2f + 1.5f * v->fenv : 0.45f + 0.9f * v->fenv) * (0.4f + cut * 0.016f);
+                tine = v->fenv * v->fenv * v->fenv * v->fenv * 0.6f;
                 v->fenv *= kf;
-                v->inc += (v->inc_t - v->inc) * fm_minf(gw * 32.0f, 1.0f);
+                v->inc += (v->inc_t - v->inc) * fm_minf(gk * 32.0f, 1.0f);
             }
             inc = v->inc * pm;
-            if (w == 4) {                        /* the Whine: saw and triangle, a whistle with an edge; its vibrato
-                                                  * (5.6 Hz) coming in after a fifth of a second, to 40 cents */
+            switch (w) {
+            case SW_WHINE: {                     /* saw and triangle, a whistle with an edge; its vibrato (5.6 Hz)
+                                                  * coming in after a fifth of a second, to 40 cents */
                 const float vd = fm_clampf((v->gh - 0.2f) * 2.0f, 0.0f, 1.0f) * 0.4f;
                 v->gh += 1.0f / EN_SR;
                 v->ph1 += 5.6f / EN_SR;
@@ -6142,17 +6173,43 @@ G_APART static void render_syn(int l, uint32_t n)
                     v->ph1 -= 1.0f;
                 inc *= 1.0f + 0.0578f * vd * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f);
                 x = 0.5f * (2.0f * v->ph0 - 1.0f - blep(v->ph0, inc)) + 0.55f * (4.0f * fm_fabsf(v->ph0 - 0.5f) - 1.0f);
-            } else if (w == 1) {                        /* Saw (0.10.7: grainy, harsh): two raw saws 15 cents apart, their corners
-                                                  * left sharp (the fizz above); after the filter, driven (the bite) and
-                                                  * held a third of the time (the grain) */
-                const float i2 = inc * 1.0087f;
-                x = (v->ph0 + v->ph1 - 1.0f) * 0.75f;
-                v->ph1 += i2;
+                break;
+            }
+            case SW_DXEP:                        /* a sine bent by a sine, a tine at 14x as it's struck */
+                x = sine(v->ph0 + 4.0f + idx * sine(v->ph0) + tine * sine(v->ph0 * 14.0f)) * 0.9f;
+                break;
+            case SW_WURLI: {                     /* bent harder, rounded over (the bark), its tremolo (5.2 Hz) */
+                float u = sine(v->ph0 + 4.0f + idx * sine(v->ph0)) * 1.7f;
+                v->ph1 += 5.2f / EN_SR;
                 if (v->ph1 >= 1.0f)
                     v->ph1 -= 1.0f;
-            } else {                             /* Square; PWM: its width breathing (the second phase, slow) */
-                float pw = 0.5f, t2;
-                if (w == 3) {
+                x = u / (1.0f + fm_fabsf(u)) * 1.2f * (1.0f - 0.18f * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f));
+                break;
+            }
+            case SW_BRASS: case SW_REESE: case SW_CHOIR: {   /* two saws: a scoop (Brass), a slow beating (Reese),
+                                                  * a choir's spread, its vibrato (Choir) */
+                const float d = w == SW_REESE ? 1.0072f : w == SW_CHOIR ? 1.0058f : 1.004f;
+                float i0 = inc, i1;
+                if (w == SW_BRASS)
+                    i0 *= 1.0f - 0.025f * v->fenv * v->fenv;
+                if (w == SW_CHOIR) {
+                    v->gh += 5.1f / EN_SR;
+                    if (v->gh >= 1.0f)
+                        v->gh -= 1.0f;
+                    i0 *= 1.0f + 0.0035f * (4.0f * fm_fabsf(v->gh - 0.5f) - 1.0f);
+                }
+                i1 = i0 * d;
+                x = (2.0f * v->ph0 - 1.0f - blep(v->ph0, i0)) + (2.0f * v->ph1 - 1.0f - blep(v->ph1, i1));
+                x *= 0.5f;
+                v->ph1 += i1;
+                if (v->ph1 >= 1.0f)
+                    v->ph1 -= 1.0f;
+                inc = i0;
+                break;
+            }
+            default: {                           /* Square; PWM: its width breathing; Clav: a narrow pulse */
+                float pw = w == SW_CLAV ? 0.22f : 0.5f, t2;
+                if (w == SW_PWM) {
                     v->ph1 += 0.6f / EN_SR;
                     if (v->ph1 >= 1.0f)
                         v->ph1 -= 1.0f;
@@ -6163,14 +6220,31 @@ G_APART static void render_syn(int l, uint32_t n)
                     t2 -= 1.0f;
                 x = (v->ph0 < pw ? 1.0f : -1.0f) + blep(v->ph0, inc) - blep(t2, inc);
                 x *= 0.42f;
+                break;
+            }
             }
             v->ph0 += inc;
             if (v->ph0 >= 1.0f)
                 v->ph0 -= 1.0f;
-            {                                    /* the resonant low-pass (state variable) */
-                const float hi = x - v->lo - q * v->bd;
+            if (w == SW_DXEP) {                  /* (its own colour: no filter) */
+                o = x;
+            } else if (w == SW_CHOIR) {          /* the two formants: band-passes */
+                float hi = x - v->lo - P->q * v->bd;
                 v->bd += f * hi;
                 v->lo += f * v->bd;
+                hi = x - v->lo2 - P->q * v->bd2;
+                v->bd2 += f2 * hi;
+                v->lo2 += f2 * v->bd2;
+                o = (v->bd + 0.6f * v->bd2) * P->q;
+            } else {                             /* the resonant low-pass (state variable) */
+                const float hi = x - v->lo - P->q * v->bd;
+                v->bd += f * hi;
+                v->lo += f * v->bd;
+                o = v->lo;
+                if (w == SW_REESE) {             /* (a little grit) */
+                    o *= 1.6f;
+                    o = o / (1.0f + fm_fabsf(o)) * 1.1f;
+                }
             }
             if (v->held) {                       /* the envelope: up, then down to its sustain; let go: away */
                 if (v->att) {
@@ -6178,31 +6252,23 @@ G_APART static void render_syn(int l, uint32_t n)
                     if (v->amp >= 1.0f)
                         v->att = 0;
                 } else
-                    v->amp += (sus - v->amp) * kd;
+                    v->amp += (P->sus - v->amp) * kd;
             } else
-                v->amp -= v->amp * krr;
+                v->amp -= v->amp * kr;
             {
-                float o = v->lo;
-                if (w == 1) {                    /* (the Saw's bite: pushed into a soft clip, then held a third of the
-                                                  * time: coarse, like an old sampler) */
-                    o *= 2.8f;
-                    o = o / (1.0f + fm_fabsf(o)) * 1.3f;
-                    if (j % 3u == 0u)
-                        v->gh = o;
-                    o = v->gh;
-                }
                 const float y = o * v->amp * v->vel * lvl;
                 mixl[j] += y * gl;
                 mixr[j] += y * gr;
-                rsend[j] += y * (l == 2 ? 0.05f : 0.45f);
-                esend[j] += y * (l == 2 ? 0.0f : 0.3f);
+                rsend[j] += y * rs;
+                esend[j] += y * es;
             }
         }
         v->lo = fm_flush(v->lo), v->bd = fm_flush(v->bd), v->fenv = fm_flush(v->fenv);
+        v->lo2 = fm_flush(v->lo2), v->bd2 = fm_flush(v->bd2), v->amp = fm_flush(v->amp);
         if (!v->held && v->amp < 0.0005f)
             v->on = 0;
-        if (v->lo != v->lo)                      /* (never: but a NaN would silence the lane for good) */
-            v->lo = v->bd = 0.0f;
+        if (v->lo != v->lo || v->lo2 != v->lo2)  /* (never: but a NaN would silence the lane for good) */
+            v->lo = v->bd = v->lo2 = v->bd2 = 0.0f;
     }
 }
 /* each lane alone (Groove): the mix and its sends set aside, the lane rendered, its LFO on it, then put back */
@@ -6271,6 +6337,10 @@ G_APART static void render_groove(uint32_t n)   /* (0.10.6) Groove: each lane al
     render_drums(n);
     crush(n);
     lane_end(EN_GL_DRUMS, n);
+    lane_begin(n);                               /* (0.10.11) the Lead */
+    render_lead(n);
+    render_syn(EN_GL_LEAD, n);
+    lane_end(EN_GL_LEAD, n);
 }
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
@@ -6293,8 +6363,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_drums(n);
     crush(n);
     alone_end(n);
+    render_lead(n);                              /* (0.10.11: in Groove, in the Lead's own strip) */
     }
-    render_lead(n);
     render_surf(n);
     render_buzz(n);
     for (j = 0; j < n; j++) {
