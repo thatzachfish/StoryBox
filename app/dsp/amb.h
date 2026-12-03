@@ -97,7 +97,9 @@ void en_param_text(int i, int v, char *buf);   /* the value as the screen shows 
 void en_init(void);
 void en_set(int param, int value);
 void en_pool(uint32_t pool);                   /* the scale, relative to the root (bit 0 always set) */
-void en_play(int on);                          /* the garden grows / rests (the tails ring on) */
+void en_play(int on);
+void en_play_tape(int on);
+extern volatile uint8_t en_winding_down;                       /* (0.10.14) PLAY's: stopping winds down like a tape, starting winds up */                          /* the garden grows / rests (the tails ring on) */
 void en_next(void);                            /* the next chord: on the next bar (now while resting) */
 void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */

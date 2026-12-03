@@ -50,13 +50,13 @@ release OCT-
 release OCT+
 said ANSWER OFF
 expect answer 0
-# the punch-ins' new knobs: Harmony's Shimmer, Width
+# the punch-ins' knobs (0.10.14: Filter's Res, Time)
 press ENV
 wait 100
 expect view 18
-spin K3 30
+spin K2 30
 expect par53 30
-spin K4 -20
+spin K3 -20
 expect par54 30
 wait 2000
 release ENV

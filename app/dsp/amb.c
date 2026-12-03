@@ -635,6 +635,7 @@ static void post(uint32_t c, int a, int b)
 void en_set(int p, int v) { post(C_SET, p, v); }
 void en_pool(uint32_t pool) { post(C_POOL, 0, (int)(pool & 0xFFFu)); }
 void en_play(int on) { post(C_PLAY, on, 0); }
+void en_play_tape(int on) { post(C_PLAY, on, 1); }   /* (0.10.14) PLAY's: stopping winds down like a tape, starting winds up */
 void en_next(void) { post(C_NEXT, 0, 0); }
 void en_freeze(int on) { post(C_FREEZE, on, 0); }
 void en_seed(uint32_t s) { post(C_SEED, 0, (int)(s & 0xFFFFu)); }
@@ -3145,6 +3146,7 @@ static void play_start(int from_top)
         midi(from_top ? 0xFA : 0xFB, 0, 0);
 }
 
+static void tape_play(int start);
 static void play_stop(void)
 {
     int d;
@@ -3171,6 +3173,11 @@ static void drain(void)
             break;
         case C_POOL: pool_set((uint32_t)b & 0xFFFu); break;
         case C_PLAY:
+            if (b) {                             /* (0.10.14) PLAY's, by tape */
+                tape_play(a);
+                break;
+            }
+            tape_play(-1);                       /* (at once: any tape's wind let go) */
             if (a && !en_playing)
                 play_start(1);
             else if (!a && en_playing)
@@ -5538,7 +5545,35 @@ static float tone_run(float *s, float in)
 }
 
 static float thr_t, thr;                         /* Throw: its progress (0..1), the share thrown now */
-static int gl_arm, gl_on;                        /* Glitch / Shuffle: waiting for the sixteenth; cutting */
+static int gl_arm, gl_on, gl_shuf;               /* Glitch / Shuffle: waiting for the sixteenth; cutting; (0.10.14) Shuffle */
+static float ts_w, dj_t, dj_g = 3.0f, dj_k = 2.0f, dj_s[4];   /* (0.10.14) the tape's weight; the DJ filter's sweep, its
+                                                  * coefficients, its state */
+static uint8_t ts_play;                          /* (0.10.14) PLAY's tape: 1 winding down to stop, 2 winding up */
+volatile uint8_t en_winding_down;                /* (for the screen: PLAY again starts it back up) */
+static void tape_play(int start)
+{
+    if (start < 0) {                             /* (at once: let go) */
+        ts = 0, ts_play = 0, ts_r = 1.0f;
+        return;
+    }
+    if (start) {
+        if (!en_playing)
+            play_start(1);
+        if (ts) {                                /* from stopped (or still slowing): spin up, from the music as it is now */
+            if (ts == 2)
+                ts_pos = (float)rb_w - 2.0f, ts_r = 0.0f;
+            ts = 3;
+            ts_play = 2;
+        }
+    } else if (en_playing && ts_play != 1) {
+        if (!ts) {
+            ts_pos = (float)rb_w;
+            ts_r = 1.0f;
+        }
+        ts = 1;
+        ts_play = 1;
+    }
+}
 static void gl_seg(int resync);
 
 static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the grid, the holds, Throw's rise */
@@ -5547,38 +5582,46 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
     const float k = fm_minf((float)n / (0.03f * EN_SR), 1.0f), beat = 4.0f * step_len;
     uint32_t want = fx_mask;
     uint8_t on = 0;
-    /* (0.8.16) Tape Stop (LFO): pressed, the whole sound slows to a stop, pitch falling, over Stop (0.15 .. 1 s: the
-     * playhead behind the writing at most half a second); stopped, the ring is held and Scratch moves the
-     * record by hand; let go, it spins back up over Start (0: at once), then gives way to the sound as it is */
-    if (want & 2u) {
-        if (!ts) {
-            ts_pos = (float)rb_w;
-            ts_r = 1.0f;
-        }
-        if (ts != 2)
-            ts = 1;
-    } else if (ts == 1 || ts == 2) {
-        ts = par[P_STPITCH] <= 0 ? 0 : 3;
-    }
+    /* (0.10.14) Tape Stop: PLAY's now, not a punch-in. Stopping, the whole sound slows to a stop, pitch falling (0.7 s),
+     * then the music stops (held silent: the ring held); starting, it plays from the top as the tape spins up (0.35 s) */
     if (ts == 1) {
-        ts_r -= (float)n / ((0.15f + 0.0085f * (float)par[P_STRATE]) * EN_SR);
+        ts_r -= (float)n / (0.7f * EN_SR);
         if (ts_r <= 0.0f) {
             ts_r = 0.0f;
             ts = 2;
             ts_at = ts_pos;
             ts_k0 = (float)par[P_STLEN];
+            if (ts_play == 1 && en_playing)
+                play_stop();
         }
     } else if (ts == 3) {
-        ts_r += (float)n / ((0.05f + 0.009f * (float)par[P_STPITCH]) * EN_SR);
+        ts_r += (float)n / (0.35f * EN_SR);
         if (ts_r >= 1.0f) {
             ts_r = 1.0f;
             ts = 0;
+            ts_play = 0;
         }
     }
-    if (!ts)
-        want &= ~2u;
+    ts_w += ((ts ? 1.0f : 0.0f) - ts_w) * k;
+    en_winding_down = (uint8_t)(ts_play == 1 && en_playing);
+    /* (0.10.14) Filter (ENV), a DJ's: held, the whole sound swept down through a low-pass over Time (a quarter second
+     * .. 4 s), as deep as Depth, ringing by Res; let go, back open in a third of a second */
+    if (want & 1u)
+        dj_t = fm_minf(dj_t + (float)n / ((0.25f * fm_exp2f((float)par[P_HVWIDTH] * 0.04f)) * EN_SR), 1.0f);
     else
-        want |= 2u;
+        dj_t = fm_maxf(dj_t - (float)n / (0.3f * EN_SR), 0.0f);
+    {
+        const float s2 = dj_t * dj_t * (3.0f - 2.0f * dj_t), oct = 1.0f + 7.0f * (float)par[P_RVMIX] * 0.01f;
+        const float fc = fm_clampf(17000.0f * fm_exp2f(-oct * s2), 40.0f, 17000.0f), x = FM_PI * fc / EN_SR;
+        dj_g = fm_sinf(x) / fm_cosf(x);
+        dj_k = 2.0f - 1.9f * (float)par[P_HVSHIM] * 0.01f * s2;
+    }
+    if (dj_t > 0.0f)
+        want |= 1u;
+    else
+        want &= ~1u;
+    for (i = 0; i < 4; i++)
+        dj_s[i] = fm_flush(dj_s[i]);
     /* Throw (ARP, Type 0): the sound into the reverb and echo, rising over Time on an S curve; let go, back in a beat.
      * Cloud (Type 1): its own fade, and the ring held */
     {
@@ -5598,8 +5641,9 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
             fz = 0;
         }
     }
-    /* Glitch / Shuffle (SEQ): from the next sixteenth */
-    if (want & 8u) {
+    /* Glitch (SEQ) and Shuffle (LFO, 0.10.14: its own): from the next sixteenth (the one engine: Glitch wins both held) */
+    gl_shuf = (want & 2u) && !(want & 8u);
+    if (want & 10u) {
         if (!gl_arm && !gl_on)
             gl_arm = 1;
         if (gl_arm && (b || !en_playing)) {
@@ -5615,7 +5659,9 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
             gl_on = 0;
     }
     if (!gl_on)
-        want &= ~8u;
+        want &= ~10u;
+    else if (want & 2u)
+        want = (want & ~2u) | 8u;                /* (Shuffle: the engine's weight on bit 8) */
     for (i = 0; i < EN_NFX; i++) {
         fxw[i] += ((want >> i & 1u ? 1.0f : 0.0f) - fxw[i]) * k;
         if (fxw[i] > 0.01f)
@@ -5623,6 +5669,8 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
     }
     if (thr > 0.01f)
         on |= 4u;
+    if (gl_shuf && (on & 8u))                    /* (Shuffle on the engine's bit 8: shown as LFO's) */
+        on = (uint8_t)((on & ~8u) | 2u);
     en_fx_on = on;
     tone_set();
     rb_held = ts == 2 || fz || en_scratch_on;    /* (stopped, or Cloud: the ring held; else recording; 0.10.12: lent out
@@ -5650,11 +5698,11 @@ static void gl_seg(int resync)
     gl_t = 0.0f;
     gl_at = (float)rb_w;
     pos = (sz == 2 ? (sixteenth >> 1) : sixteenth * 2u + (uint32_t)gl_sub) % 64u;
-    h = fx_hash(pos * 2654435761u + (uint32_t)par[P_SCSPREAD] * 977u + (uint32_t)par[P_SCSIZE] * 31u);
+    h = fx_hash(pos * 2654435761u + (uint32_t)par[P_SCSPREAD] * 977u + (uint32_t)gl_shuf * 31u);
     gl_act = (float)(h & 1023u) < (float)par[P_SCMIX] * 10.23f ? 1 + (int)(h >> 10) % 6 : 0;
     gl_rate = 0.5f;
     gl_src = gl_at;
-    if (gl_act && par[P_SCSIZE]) {               /* Shuffle: a slice from 1..4 back (as the ring allows) */
+    if (gl_act && gl_shuf) {                     /* Shuffle: a slice from 1..4 back (as the ring allows) */
         int back = 1 + (int)(h >> 14) % 4;
         while (back > 1 && (float)back * gl_len * 0.5f > (float)(RB_N - 600))
             back--;
@@ -5680,7 +5728,7 @@ static float gl_sample(float *x, float *y)       /* one frame through Glitch / S
         gl_t += 1.0f;
         return 0.0f;
     }
-    if (par[P_SCSIZE]) {                         /* Shuffle */
+    if (gl_shuf) {                               /* Shuffle */
         p = gl_src + gl_rate * gl_t;
         v = rb_read(p);
     } else {
@@ -5793,52 +5841,31 @@ static void fx_sample(float *l, float *r)        /* one frame of the whole sound
             rb_acc = 0.0f;
         }
     }
-    if (fxw[FX_REVERSE] > 0.0005f) {             /* Harmony: the whole sound again above it (Interval: Shimmer, the
-                                                  * octave and the octave and a fifth fed back on themselves (0.8.16, the
-                                                  * third's place); a fifth; an octave; fifth and octave; all three): a
-                                                  * read head in the ring each, two windows apart, faded in turn */
-        static const float GAIN[5][3] = {{0.32f, 0, 0.5f}, {0, 0.8f, 0}, {0, 0, 0.8f}, {0, 0.8f, 0.6f}, {0.3f, 0.5f, 0.45f}};
-        static float hd[3];
-        const int iv = par[P_RVLEN] < 0 ? 0 : par[P_RVLEN] > 4 ? 4 : par[P_RVLEN];
-        const float W = 1100.0f, w = fxw[FX_REVERSE] * (float)par[P_RVMIX] * 0.01f;
-        float wet = 0.0f;
-        int h;
-        for (h = 0; h < 3; h++) {
-            float r = h == 0 ? 3.0f : h == 1 ? 1.4983f : 2.0f, d, a, b2, ga, gb;   /* (0.8.16: the first head an
-                                                  * octave and a fifth up, the third gone) */
-            if (GAIN[iv][h] <= 0.0f)
-                continue;
-            hd[h] -= 0.5f * (r - 1.0f);          /* (the ring at half rate: a head at 0.5 r a frame, the writing at 0.5) */
-            if (hd[h] < 1.0f)
-                hd[h] += W;
-            d = hd[h];
-            a = rb_read((float)rb_w - d);
-            d += W * 0.5f;
-            if (d >= W)
-                d -= W;
-            b2 = rb_read((float)rb_w - (d < 1.0f ? d + W : d));
-            ga = 1.0f - fm_fabsf(2.0f * hd[h] / W - 1.0f);
-            gb = 1.0f - ga;
-            wet += (a * ga + b2 * gb) * GAIN[iv][h];
+    hv_last = 0.0f;                              /* (0.10.14: Harmony gone) */
+    if (fxw[FX_REVERSE] > 0.0005f) {             /* (0.10.14) the DJ filter: a resonant low-pass (state variable,
+                                                  * trapezoidal: steady to the top), its corner glided across the chunk */
+        const float w = fxw[FX_REVERSE];
+        const float g = dj_g;                    /* (set each chunk: a chunk is short) */
+        float a1, a2, a3, v1, v2, v3;
+        int c;
+        float in[2];
+        in[0] = x, in[1] = y;
+        for (c = 0; c < 2; c++) {
+            float *z = &dj_s[2 * c];
+            a1 = 1.0f / (1.0f + g * (g + dj_k));
+            a2 = g * a1;
+            a3 = g * a2;
+            v3 = in[c] - z[1];
+            v1 = a1 * z[0] + a2 * v3;
+            v2 = z[1] + a2 * z[0] + a3 * v3;
+            z[0] = 2.0f * v1 - z[0];
+            z[1] = 2.0f * v2 - z[1];
+            in[c] += (v2 - in[c]) * w;
         }
-        hv_last = fm_flush(wet * fxw[FX_REVERSE]);
-        {                                        /* (0.8) Width: the right side's voices up to 15 ms behind the left's */
-            static float hw[1024];
-            static int hw_i;
-            int dl = (int)((float)par[P_HVWIDTH] * 6.6f), j;
-            hw[hw_i] = wet;
-            j = hw_i - dl;
-            if (j < 0)
-                j += 1024;
-            hw_i = (hw_i + 1) & 1023;
-            x += wet * w;
-            y += hw[j] * w;
-        }
-    } else {
-        hv_last = 0.0f;
+        x = in[0], y = in[1];
     }
-    if (fxw[FX_STUTTER] > 0.0005f) {             /* (0.8.16) Tape Stop */
-        const float w = fxw[FX_STUTTER] * (float)par[P_STMIX] * 0.01f;
+    if (ts_w > 0.0005f) {                        /* (0.8.16) Tape Stop (0.10.14: PLAY's) */
+        const float w = ts_w;
         float wet, amp, v;
         if (ts == 2) {                           /* stopped: Scratch, a hand on the record */
             static float sv;

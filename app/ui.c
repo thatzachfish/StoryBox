@@ -33,16 +33,18 @@ static int page_pos(int v)
 }
 #define NOBTN 0xFF
 static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Effects", "Effects 2", "Pad", "Melody", "Bass",
-                                              "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Harmony", "Tape Stop", "Throw/Cloud", "Glitch/Shuffle"};
+                                              "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Filter", "Shuffle", "Throw/Cloud", "Glitch"};   /* (0.10.14: the punch-ins: Filter,
+                                                  * Shuffle on its own, Throw/Cloud, Glitch) */
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
                                          NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
-/* the punch-ins: ENV Harmony (0.7, Reverse's place), LFO Tape Stop (0.8.16), ARP Throw / Cloud, SEQ Glitch / Shuffle (0.8.14) (held; a double tap latches one on) */
+/* the punch-ins (0.10.14): ENV Filter (a DJ's sweep; Harmony's place), LFO Shuffle (Tape Stop's: Tape Stop now PLAY's), ARP
+ * Throw / Cloud, SEQ Glitch (held; a double tap latches one on) */
 static const uint8_t FX_BTN[EN_NFX] = {B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER, K_ANSWER, K_BTDEV, K_BTOUT, K_BTON, K_BTRANGE, K_SPK,
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
-       K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT };   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
+       K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ };   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
 #define NGLENS 13                              /* (0.10) Groove's lengths: Auto, then beats */
 static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
@@ -66,10 +68,10 @@ static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row 
     {K_CC1, K_CC2, K_CC3, K_CC4},                /* (0.9) the Controller: four knobs for Loopy Pro (or anything) */
     {P_PULSE, K_GLEN, P_KIT, P_SWING},           /* (0.10) Groove, the Drums lane: Level, Length, Kit, Swing */
     {K_NONE, K_NONE, K_NONE, K_NONE},            /* (0.10) the modes */
-    {P_RVLEN, P_RVMIX, P_HVSHIM, P_HVWIDTH},     /* (0.8: the punch-ins' knobs 3 and 4) */
-    {P_STRATE, P_STPITCH, P_STLEN, P_STMIX},     /* (0.8.16) Tape Stop: Stop, Start, Scratch, Mix */
+    {P_RVMIX, P_HVSHIM, P_HVWIDTH, K_NONE},      /* (0.10.14) Filter: Depth, Res, Time */
+    {P_SCMIX, P_SCPITCH, P_SCSPREAD, K_NONE},    /* (0.10.14) Shuffle: Amount, Size, Vary (Glitch's too) */
     {P_FLTYPE, P_FLRES, P_FLCUT, P_FLSWEEP},     /* (0.8.14) Throw / Cloud: Type, Amount, Tone, Time */
-    {P_SCSIZE, P_SCMIX, P_SCPITCH, P_SCSPREAD},  /* (0.8.14) Glitch / Shuffle: Type, Amount, Size, Vary */
+    {P_SCMIX, P_SCPITCH, P_SCSPREAD, K_NONE},    /* (0.8.14) Glitch: Amount, Size, Vary (0.10.14: no Type) */
 };
 static const char *KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Structure", "Tension", "Wander"},
@@ -90,10 +92,10 @@ static const char *KNOB_LABEL[NVIEWS][4] = {
     {"CC 20", "CC 21", "CC 22", "CC 23"},
     {"Level", "Length", "Kit", "Swing"},
     {"", "", "", ""},
-    {"Interval", "Mix", "Shimmer", "Width"},
-    {"Stop", "Start", "Scratch", "Mix"},
+    {"Depth", "Res", "Time", ""},
+    {"Amount", "Size", "Vary", ""},
     {"Type", "Amount", "Tone", "Time"},
-    {"Type", "Amount", "Size", "Vary"},
+    {"Amount", "Size", "Vary", ""},
 };
 
 /* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
@@ -337,8 +339,6 @@ static const char *fx_name(int i)               /* (0.8.14) a punch-in's name: A
 {
     if (i == 2)
         return proj.par[P_FLTYPE] ? "Cloud" : "Throw";
-    if (i == 3)
-        return proj.par[P_SCSIZE] ? "Shuffle" : "Glitch";
     return VIEW_NAME[V_REV + i];
 }
 
@@ -980,7 +980,21 @@ static int g_mute_lane(int i)                   /* SEL held: the key for each la
     return i == 13 ? 0 : i == 15 ? 1 : i == 17 ? 2 : i == 20 ? 3 : i == 22 ? 4 : -1;
 }
 static int g_own_p(int l) { return l == 0 ? P_PADTONE : l == 1 ? P_MSOUND : l == EN_GL_LEAD ? P_LSOUND : P_BSOUND; }
-static int g_own_n(int l) { return l == 0 ? 4 : en_param_info(g_own_p(l))->hi + 1; }   /* (Pad: no Horns) */
+static const uint8_t G_LEAD_OWN[5] = {2, 3, 4, 5, 7};   /* (0.10.14) the Lead lane's own: Flute, Guitar, Rhodes, Violin,
+                                                  * Slide (no Kalimba, Bell, Cello) */
+static int g_own_n(int l) { return l == 0 ? 4 : l == EN_GL_LEAD ? 5 : en_param_info(g_own_p(l))->hi + 1; }   /* (Pad: no
+                                                  * Horns) */
+static int g_own_val(int l, int i) { return l == EN_GL_LEAD ? G_LEAD_OWN[i < 0 ? 0 : i > 4 ? 4 : i] : i; }
+static int g_own_idx(int l, int v)
+{
+    int i;
+    if (l != EN_GL_LEAD)
+        return v;
+    for (i = 0; i < 5; i++)
+        if (G_LEAD_OWN[i] == v)
+            return i;
+    return 0;
+}
 static void cpy(char *b, const char *n)
 {
     while ((*b++ = *n++))
@@ -1023,7 +1037,9 @@ static int knob_get(int k)
     {
         const int l = ui.glane;
         if (k == K_GSND)
-            return ui.gsyn[l] ? g_own_n(l) - 1 + ui.gsyn[l] : proj.par[g_own_p(l)];
+            return ui.gsyn[l] ? g_own_n(l) - 1 + ui.gsyn[l] : g_own_idx(l, proj.par[g_own_p(l)]);
+        if (k == K_GQ)
+            return ui.gq;
         if (k == K_GCUT || k == K_LRATE || k == K_LAMT || k == K_LSHAPE || k == K_LTGT)
             return k == K_GCUT ? ui.gcut[l] : k == K_LRATE ? ui.glr[l] : k == K_LAMT ? ui.gla[l] : k == K_LSHAPE ? ui.gls[l] : ui.glt[l];
     }
@@ -1043,7 +1059,7 @@ static void knob_range(int k, int *lo, int *hi)
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
               k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 :
               k == K_GSND ? g_own_n(ui.glane) + G_NSYN - 1 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
-              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : 0;
+              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : k == K_GQ ? 2 : 0;
     }
 }
 static const char *knob_name(int k)
@@ -1053,7 +1069,7 @@ static const char *knob_name(int k)
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
            k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
-           k == K_LRATE ? "Speed" : k == K_LAMT ? "Amount" : k == K_LSHAPE ? "Shape" : k == K_LTGT ? "Moves" : "";
+           k == K_LRATE ? "Speed" : k == K_LAMT ? "Amount" : k == K_LSHAPE ? "Shape" : k == K_LTGT ? "Moves" : k == K_GQ ? "Quantize" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -1083,9 +1099,12 @@ static void knob_text(int k, char *b)
     } else if (k == K_GSND) {                    /* (0.10.6) its own sound by name, or a synth */
         const int l = ui.glane, n = g_own_n(l);
         if (v < n)
-            en_param_text(g_own_p(l), v, b);
+            en_param_text(g_own_p(l), g_own_val(l, v), b);
         else
             cpy(b, G_SYN_NAME[v - n < G_NSYN ? v - n : 0]);
+    } else if (k == K_GQ) {
+        static const char *const Q[3] = {"Off", "Light", "Tight"};
+        cpy(b, Q[v > 2 || v < 0 ? 0 : v]);
     } else if (k == K_LRATE || k == K_LSHAPE || k == K_LTGT) {
         cpy(b, k == K_LRATE ? G_LRATE_NAME[v < 10 ? v : 0] : k == K_LSHAPE ? G_LSHAPE_NAME[v < 5 ? v : 0] : G_LTGT_NAME[v & 3]);
     } else if (k == K_GCUT || k == K_LAMT) {
@@ -1221,6 +1240,12 @@ static void knob_set(int k, int v)
         }
         return;
     }
+    if (k == K_GQ) {                             /* (0.10.14) Quantize, a knob */
+        v = v < 0 ? 0 : v > 2 ? 2 : v;
+        ui.gq = (uint8_t)v;
+        en_gquant(v);
+        return;
+    }
     if (k >= K_GSND && k <= K_LTGT) {            /* (0.10.6) Groove's sound and LFO knobs */
         const int l = ui.glane, old = knob_get(k);
         int lo, hi;
@@ -1233,8 +1258,8 @@ static void knob_set(int k, int v)
         if (k == K_GSND) {
             const int n = g_own_n(l);
             if (v < n) {
-                proj.par[g_own_p(l)] = (int16_t)v;
-                en_set(g_own_p(l), v);
+                proj.par[g_own_p(l)] = (int16_t)g_own_val(l, v);
+                en_set(g_own_p(l), g_own_val(l, v));
                 ui.gsyn[l] = 0;
             } else
                 ui.gsyn[l] = (uint8_t)(v - n + 1);
@@ -1437,14 +1462,14 @@ static void button(int b)
         }
         break;
     case B_PLAY:
-        sp_tp.playing = !en_playing;
+        sp_tp.playing = !en_playing || en_winding_down;
         sp_tp.play_t = plat_ms();
-        if (en_playing) {
-            en_play(0);
+        if (en_playing && !en_winding_down) {   /* (0.10.14: winding down, PLAY again: back up) */
+            en_play_tape(0);                     /* (0.10.14: winding down like a tape) */
             say("RESTING", 0);
         } else {
             en_seed(plat_ms());
-            en_play(1);
+            en_play_tape(1);                     /* (0.10.14: winding up like a tape) */
             say("GROWING", 0);
         }
         break;
@@ -1566,13 +1591,14 @@ static void g_knobs(void)                       /* (0.10.3) the picked lane's kn
     static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, K_GSND, P_BRIGHT}, {P_BELLS, K_GLEN, K_GSND, P_BTONE},
                                          {P_BASS, K_GLEN, K_GSND, P_GLIDE}, {P_PULSE, K_GLEN, P_KIT, P_SWING},
                                          {P_LLEVEL, K_GLEN, K_GSND, P_LTONE}};
-    static const uint8_t KL[4] = {K_LRATE, K_LAMT, K_LSHAPE, K_LTGT};
+    static const uint8_t KL[4] = {K_LRATE, K_LAMT, K_LSHAPE, K_LTGT}, KG[4] = {P_TEMPO, K_GQ, P_REVERB, P_ECHO};
+    static const char *const LG[4] = {"Tempo", "Quantize", "Reverb", "Echo"};
     static const char *const L4[EN_GL] = {"Bright", "Tone", "Glide", "Swing", "Tone"};
     static const char *const LL[4] = {"Speed", "Amount", "Shape", "Moves"};
     int i, l = ui.glane;
     for (i = 0; i < 4; i++) {
-        VIEW_KNOB[V_GROOVE][i] = ui.gpage ? KL[i] : K[l][i];
-        KNOB_LABEL[V_GROOVE][i] = ui.gpage ? LL[i] : i == 0 ? "Level" : i == 1 ? "Length" : 0;
+        VIEW_KNOB[V_GROOVE][i] = ui.gpage == 2 ? KG[i] : ui.gpage ? KL[i] : K[l][i];
+        KNOB_LABEL[V_GROOVE][i] = ui.gpage == 2 ? LG[i] : ui.gpage ? LL[i] : i == 0 ? "Level" : i == 1 ? "Length" : 0;
     }
     if (!ui.gpage) {
         KNOB_LABEL[V_GROOVE][2] = l == EN_GL_DRUMS ? "Kit" : "Sound";
@@ -1975,8 +2001,9 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             break;
         case B_PLAY:
             if (down) {
-                en_play(!en_playing);
-                say(en_playing ? "STOP" : "PLAY", "ALL THE LANES");
+                const int go = !en_playing || en_winding_down;
+                en_play_tape(go);                /* (0.10.14: a tape winding down, or up) */
+                say(go ? "PLAY" : "STOP", "ALL THE LANES");
             }
             break;
         case B_HOME:                             /* tap: the Drums' key map, or the lanes; (0.10.12) held: a slot key
@@ -2011,9 +2038,12 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             break;
         case B_FX:                               /* (0.10.6) the knobs: the lane's sound, or its LFO */
             if (down) {
-                ui.gpage ^= 1;
+                ui.gpage = (uint8_t)((ui.gpage + 1) % 3);   /* (0.10.14: and a third, the whole groove's) */
                 g_knobs();
-                say(G_LANE[lane], ui.gpage ? "LFO" : "SOUND");
+                if (ui.gpage == 2)
+                    say("GROOVE", "TEMPO, QUANTIZE, REVERB, ECHO");
+                else
+                    say(G_LANE[lane], ui.gpage ? "LFO" : "SOUND");
             }
             break;
         case B_OCTDN: case B_OCTUP:              /* (0.10.3) the lane an octave */
@@ -2112,21 +2142,7 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             ui.touched = (int8_t)i;
             ui.touch_until = now + 1200u;
         }
-    if ((e = enc_in(EN_SELECT)) != 0) {          /* SELECT: the tempo */
-        char t[6];
-        knob_set(P_TEMPO, proj.par[P_TEMPO] + (e > 0 ? 1 : -1) * (e > 2 || e < -2 ? 4 : 1));
-        itoa_u((uint32_t)proj.par[P_TEMPO], t);
-        say("TEMPO", t);
-    }
-    if ((e = enc_in(EN_ALGO)) != 0) {            /* ALGORITHM: the quantize */
-        static const char *const Q[3] = {"OFF", "LIGHT", "TIGHT"};
-        int q = ui.gq + (e > 0 ? 1 : -1);
-        q = q < 0 ? 0 : q > 2 ? 2 : q;
-        ui.gq = (uint8_t)q;
-        en_gquant(q);
-        say("QUANTIZE", Q[q]);
-    }
-    if ((e = enc_in(EN_PRESET)) != 0) {          /* PRESETS: the lane */
+    if ((e = enc_in(EN_SELECT)) != 0) {          /* SELECT: the lane (0.10.14: Tempo and Quantize on FX's third page) */
         int l = ui.glane + (e > 0 ? 1 : -1);
         l = l < 0 ? 0 : l > EN_GL - 1 ? EN_GL - 1 : l;
         if (l != ui.glane) {
@@ -2136,6 +2152,8 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
         }
         say(G_LANE[l], "THE KEYS PLAY IT");
     }
+    (void)enc_in(EN_ALGO);                       /* (PRESETS and ALGORITHM: free, for now) */
+    (void)enc_in(EN_PRESET);
     if (btn || keys || ch || kc)
         ui.act_t = now;
 }
@@ -2186,10 +2204,6 @@ static void input(void)
                 say(fx_name(i), "LATCHED");
             } else {
                 ui.fx_held |= (uint8_t)(1u << i);
-                if (i == 1) {                    /* (0.8.16) Tape Stop: Scratch from the middle each time */
-                    proj.par[P_STLEN] = 50;
-                    en_set(P_STLEN, 50);
-                }
                 if (!ui.fx_back)
                     ui.fx_back = (uint8_t)(ui.view + 1);
                 set_view(V_REV + (int)i);
@@ -3128,7 +3142,7 @@ static void draw_colours(void)
 #define HELP_LINES 4
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                           "PLAY", "REC", "OCT-", "OCT+"};
-static const char *const BTN_DOES[12] = {"Colours", "Effects", "Harmony", "Tape Stop", "Lead", "Setup",
+static const char *const BTN_DOES[12] = {"Colours", "Effects", "Filter", "Shuffle", "Lead", "Setup",
                                          "Story", "Save", "Throw/Cloud", "Glitch", "Play", "Freeze"};
 static int help_lines(int b, const char *l[HELP_LINES])
 {
@@ -3153,7 +3167,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
             L(" BACK TO ITS RECIPE");
         }
         break;
-    case B_HOME: L("HOME STORY, FX EFFECTS, SEL ACTS,"); L(" ENV HARMONY, LFO TAPE STOP,");
+    case B_HOME: L("HOME STORY, FX EFFECTS, SEL ACTS,"); L(" ENV FILTER, LFO SHUFFLE,");
         L(" EDIT LEAD, GLO SETUP, SAVE, ARP THROW,"); L(" SEQ GLITCH, PLAY, REC FREEZE"); break;
     default: break;
     }
@@ -3856,28 +3870,15 @@ static void fx_picture(int i, int32_t x0, int32_t y0, int32_t w, int32_t h, uint
     int k;
     int32_t my = y0 + h / 2;
     switch (i) {
-    case 0: {                                    /* (0.7) Harmony: a wave, and the same wave again above it, quicker */
-        int32_t py0 = 0, py1 = 0;
-        for (k = 0; k <= w; k += 2) {
-            int32_t a = my + h / 5 - (int32_t)((float)h * 0.16f * fm_sinf((float)k * 0.14f)),
-                    b = my - h / 4 - (int32_t)((float)h * 0.14f * fm_sinf((float)k * 0.21f));
-            if (k) {
-                cv_line(x0 + k - 2, py0, x0 + k, a, c);
-                cv_line(x0 + k - 2, py1, x0 + k, b, c);
-            }
-            py0 = a, py1 = b;
-        }
-        break;
-    }
-    case 1: {                                    /* (0.8.16) Tape Stop: a wave slowing, its waves longer and
-                                                  * lower, to a flat line */
+    case 0: {                                    /* (0.10.14) Filter: a low-pass curve, flat, a bump, falling away */
         int32_t py = my;
-        float ph = 0.0f;
         for (k = 0; k <= w; k += 2) {
-            const float t = (float)k / (float)w, sp = 1.0f - t, a = sp < 0.15f ? sp / 0.15f : 1.0f;
+            const float t = (float)k / (float)w, d = t - 0.55f;
+            float v = t < 0.55f ? 0.0f : -d * 2.2f;
             int32_t y;
-            ph += 0.5f * sp * sp + 0.02f;
-            y = my - (int32_t)((float)h * 0.38f * a * fm_sinf(ph));
+            v += 0.35f * fm_expf(-d * d * 200.0f);
+            y = my - h / 6 - (int32_t)((float)h * 0.45f * v);
+            y = y > y0 + h - 2 ? y0 + h - 2 : y;
             if (k)
                 cv_line(x0 + k - 2, py, x0 + k, y, c);
             py = y;
@@ -3906,6 +3907,7 @@ static void fx_picture(int i, int32_t x0, int32_t y0, int32_t w, int32_t h, uint
             }
         }
         break;
+    case 1:                                      /* (0.10.14) Shuffle */
     default: {                                   /* Glitch / Shuffle: slices out of order, some backwards, some high */
         static const int8_t SL[6] = {2, -4, 1, 5, -2, 3};   /* (which slice; negative: backwards) */
         int32_t sw = w / 6;
@@ -4685,9 +4687,10 @@ static void speak(void)
         sp_snap();
         return;
     }
-    if (en_playing != sp_tp.playing && now - sp_tp.play_t > 150u) {   /* MIDI start / stop */
-        sp_tp.playing = en_playing;
-        ann_say(en_playing ? "GROWING" : "RESTING", 0, 0);
+    if ((en_playing && !en_winding_down) != sp_tp.playing && now - sp_tp.play_t > 150u) {   /* MIDI start / stop
+                                                  * (0.10.14: winding down: resting already) */
+        sp_tp.playing = (uint8_t)(en_playing && !en_winding_down);
+        ann_say(sp_tp.playing ? "GROWING" : "RESTING", 0, 0);
     }
     if (en_ext != sp.ext) {                           /* a MIDI clock arrived, or stopped */
         sp.ext = en_ext;

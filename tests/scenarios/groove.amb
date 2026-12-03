@@ -58,7 +58,7 @@ tap EDIT
 wait 300
 shot groove_undo.png
 # (0.10.3) PRESETS down one: Bass. Length 4, REC, two held notes; it closes itself on the drums' bar
-turn PRESET -1
+turn SELECT -1
 wait 200
 said BASS THE KEYS PLAY IT
 spin K2 4
@@ -88,6 +88,9 @@ wait 200
 shot groove_lfo.png
 tap FX
 wait 200
+said GROOVE TEMPO
+tap FX
+wait 200
 said BASS SOUND
 spin K3 -6
 wait 200
@@ -95,7 +98,7 @@ tap HOME
 wait 300
 shot groove_lanes2.png
 tap HOME
-turn PRESET 1
+turn SELECT 1
 wait 200
 press SEL
 wait 50

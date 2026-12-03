@@ -35,6 +35,23 @@ void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 
 /* (0.10) Groove: render to the sample (a beat at 120 is 22050) */
 static int32_t gbuf[2 * 256];
+static float g_hf(uint32_t n)                    /* (0.10.14) the output's brightness: its sample-to-sample change */
+{
+    double acc = 0.0;
+    float last = 0.0f;
+    uint32_t m = n;
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, j;
+        en_render(gbuf, k, 2048);
+        for (j = 0; j < k; j++) {
+            const float a = (float)gbuf[2u * j], d = a - last;
+            last = a;
+            acc += (double)d * (double)d;
+        }
+        n -= k;
+    }
+    return (float)sqrt(acc / (double)m);
+}
 static float g_rms(uint32_t n, int *bad)         /* (0.10.6) the output's level over n samples */
 {
     double acc = 0.0;
@@ -625,6 +642,34 @@ int main(void)
         run_n(B);
     }
 
+    {   /* (0.10.14) PLAY's tape: stopping winds down (still playing a moment, then stopped); starting winds up. The
+         * Filter (ENV) darkens the sound; Shuffle (LFO) shows as LFO's */
+        int bad = 0;
+        float lo, hi;
+        en_play(1);
+        run_n(44100u);
+        en_play_tape(0);
+        run_n(8820u);
+        CHECK(en_playing && en_winding_down, "the tape: still winding down after 0.2 s (%d %d)", en_playing, en_winding_down);
+        run_n(44100u);
+        CHECK(!en_playing && !en_winding_down, "the tape: stopped after 1.2 s (%d)", en_playing);
+        en_play_tape(1);
+        run_n(4410u);
+        CHECK(en_playing, "the tape: started again");
+        run_n(44100u);
+        hi = g_hf(22050u);
+        en_fx(1u);
+        run_n(66150u);
+        lo = g_hf(22050u);
+        CHECK(!bad && (en_fx_on & 1u) && lo < 0.5f * hi, "the Filter: on, the sound swept down (%.0f -> %.0f)", (double)hi, (double)lo);
+        en_fx(0u);
+        run_n(22050u);
+        en_fx(2u);
+        run_n(22050u);
+        CHECK((en_fx_on & 2u) && !(en_fx_on & 8u), "Shuffle: on LFO's (%x)", en_fx_on);
+        en_fx(0u);
+        run_n(22050u);
+    }
     /* stop: the tails die away */
     for (i = 0; i < P_NPARAMS; i++)
         en_set(i, en_param_info(i)->def);
