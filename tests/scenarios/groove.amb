@@ -105,6 +105,21 @@ key 20 up
 release SEL
 wait 3200
 expect gmute 1
+# (0.10.13) a punch-in latched (SEQ double-tapped), tapped again: its page; HOME: back to the lanes
+tap SEQ
+wait 100
+tap SEQ
+wait 300
+tap SEQ
+wait 300
+expect view 21
+tap HOME
+wait 200
+expect view 16
+tap SEQ
+wait 100
+tap SEQ
+wait 300
 # (0.10.12) SAVE held: F3 saves to slot 1; REC + EDIT held: every lane cleared; HOME held: F3 loads it back
 press SAVE
 wait 150

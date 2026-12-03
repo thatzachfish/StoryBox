@@ -1985,6 +1985,11 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 ui.gsmode = 2;
                 ui.gkeyused = 0;
                 ui.gconfirm = 0;
+                if (ui.view != V_GROOVE) {       /* (0.10.13) on a punch-in's page: back to the lanes (no toggle) */
+                    ui.fx_back = 0;
+                    ui.gkeyused = 1;
+                    set_view(V_GROOVE);
+                }
                 say("LOAD", "PRESS A KEY: F3 .. F4");
             } else {
                 if (!ui.gkeyused)
