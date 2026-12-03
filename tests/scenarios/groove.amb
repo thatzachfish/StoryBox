@@ -105,6 +105,34 @@ key 20 up
 release SEL
 wait 3200
 expect gmute 1
+# (0.10.12) SAVE held: F3 saves to slot 1; REC + EDIT held: every lane cleared; HOME held: F3 loads it back
+press SAVE
+wait 150
+shot groove_slots.png
+tapkey 0
+wait 300
+release SAVE
+said 1 SAVED
+press REC
+press EDIT
+wait 1100
+release EDIT
+release REC
+wait 200
+said ALL LANES
+expect gstate 0
+expect gnotes 0
+press HOME
+wait 150
+tapkey 0
+wait 300
+release HOME
+said 1 LOADED
+wait 200
+expect gstate 1
+expect gmute 1
+tap PLAY
+wait 400
 press REC
 wait 1000
 release REC

@@ -144,6 +144,10 @@ static struct {
                                          * the Drums' key map shown */
     uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
     uint8_t gpage;                     /* (0.10.6) Groove's knobs: 0 the lane's sound, 1 its LFO (FX flips) */
+    uint8_t gsmode, gslot, gconfirm, gkeyused;   /* (0.10.12) the saves: 1 SAVE held (a key saves), 2 HOME held (a key
+                                                  * loads); the groove's own slot (1..8, 0 none); a second press asked
+                                                  * for (slot + 1); a key used while held (HOME's tap then no toggle) */
+    uint8_t gsaved;                    /* the slots holding a groove (bit per slot) */
     uint8_t gsyn[EN_GL], gcut[EN_GL];  /* each lane's synth (0 its own sound) and Cutoff */
     uint8_t glr[EN_GL], gla[EN_GL], gls[EN_GL], glt[EN_GL];   /* its LFO: Speed, Amount, Shape, what it moves */
     int8_t goct[EN_GL];                /* (0.10.3) each lane's octave */
@@ -1635,6 +1639,146 @@ static void g_params_out(void)
         g_own[p] = proj.par[p];
     g_apply(g_story);
 }
+/* (0.10.12) Groove's saves: eight, on the white keys F3 .. F4. Hold SAVE and press one to save there; hold HOME and
+ * press one to load it. While held, the slot keys light: a saved groove bright, an empty slot dim, this groove's
+ * blinking. Replacing another saved groove, or loading over a groove with notes, asks for a second press. A save: the
+ * groove's settings (its sounds, tempo, every knob), each lane's octave, synth, Cutoff, LFO and Length, and the notes;
+ * in two store objects (the second starts with the same count as the first: a pair that doesn't match isn't loaded) */
+static const uint8_t G_SLOT_KEY[8] = {0, 2, 4, 6, 7, 9, 11, 12};
+static int g_slot_of(int key)
+{
+    int k;
+    for (k = 0; k < 8; k++)
+        if (G_SLOT_KEY[k] == key)
+            return k;
+    return -1;
+}
+static void g_slots_read(void)
+{
+    int k;
+    ui.gsaved = 0;
+    for (k = 0; k < 8; k++)
+        if (plat_store_size(OBJ_G0 + 2 * k) > 8)
+            ui.gsaved |= (uint8_t)(1u << k);
+}
+static int g_any_notes(void)
+{
+    int l;
+    for (l = 0; l < EN_GL; l++)
+        if (en_g_state[l] != EN_GS_EMPTY)
+            return 1;
+    return 0;
+}
+#define G_HDR 8
+static int g_save(int slot)
+{
+    uint32_t cap;
+    uint8_t *b = en_scratch(&cap), gen;
+    int k = G_HDR, l, p, n, r;
+    {
+        static uint8_t gen_n;
+        gen = ++gen_n ? gen_n : ++gen_n;
+    }
+    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '1';
+    b[6] = gen;
+    b[7] = (uint8_t)P_NPARAMS;
+    for (p = 0; p < P_NPARAMS; p++, k += 2)
+        b[k] = (uint8_t)proj.par[p], b[k + 1] = (uint8_t)((uint16_t)proj.par[p] >> 8);
+    for (l = 0; l < EN_GL; l++, k += 8) {
+        b[k] = ui.gsyn[l], b[k + 1] = ui.gcut[l], b[k + 2] = ui.glr[l], b[k + 3] = ui.gla[l];
+        b[k + 4] = ui.gls[l], b[k + 5] = ui.glt[l], b[k + 6] = (uint8_t)(ui.goct[l] + 8), b[k + 7] = ui.glen[l];
+    }
+    b[k++] = ui.gq;
+    n = en_g_export(b + k, (int)cap - 4096 - k);
+    k += n;
+    b[4] = (uint8_t)k, b[5] = (uint8_t)(k >> 8);
+    r = plat_store_save(OBJ_G0 + 2 * slot, b, (uint32_t)(k < (int)PLAT_STORE_MAX ? k : (int)PLAT_STORE_MAX));
+    if (r == 0) {                                /* the rest, after its count */
+        const int rest = k > (int)PLAT_STORE_MAX ? k - (int)PLAT_STORE_MAX : 0;
+        uint8_t *c = b + cap - 4096;
+        c[0] = gen;
+        for (l = 0; l < rest; l++)
+            c[1 + l] = b[PLAT_STORE_MAX + (uint32_t)l];
+        r = plat_store_save(OBJ_G0 + 2 * slot + 1, c, (uint32_t)(1 + rest));
+    }
+    en_scratch_done();
+    if (r == 0) {
+        ui.gsaved |= (uint8_t)(1u << slot);
+        ui.gslot = (uint8_t)(slot + 1);
+    }
+    return r;
+}
+static void g_keys_off(void);
+static int g_load(int slot)
+{
+    uint32_t cap;
+    uint8_t *b = en_scratch(&cap);
+    int n = plat_store_load(OBJ_G0 + 2 * slot, b, PLAT_STORE_MAX), total, k = G_HDR, l, p, np, r = -1;
+    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || b[3] != '1')
+        goto out;
+    total = b[4] | b[5] << 8;
+    if (total > n) {                             /* the second part: its count the same, then the rest */
+        uint8_t *c = b + cap - 4096;
+        int m = plat_store_load(OBJ_G0 + 2 * slot + 1, c, 4096);
+        if (m < 1 || c[0] != b[6] || n + m - 1 < total)
+            goto out;
+        for (l = 0; l < total - n; l++)
+            b[n + l] = c[1 + l];
+    }
+    np = b[7];
+    g_keys_off();
+    en_play(0);
+    for (p = 0; p < np && p < P_NPARAMS; p++, k += 2)
+        g_own[p] = (int16_t)((uint16_t)b[k] | (uint16_t)b[k + 1] << 8);
+    k = G_HDR + 2 * np;
+    g_apply(g_own);
+    for (l = 0; l < EN_GL; l++, k += 8) {
+        ui.gsyn[l] = b[k], ui.gcut[l] = b[k + 1], ui.glr[l] = b[k + 2], ui.gla[l] = b[k + 3];
+        ui.gls[l] = b[k + 4], ui.glt[l] = b[k + 5], ui.goct[l] = (int8_t)(b[k + 6] - 8), ui.glen[l] = b[k + 7];
+        if (ui.glen[l] >= NGLENS)
+            ui.glen[l] = 0;
+        en_gset(l, 0, ui.gsyn[l]), en_gset(l, 1, ui.gcut[l]), en_gset(l, 2, ui.glr[l]);
+        en_gset(l, 3, ui.gla[l]), en_gset(l, 4, ui.gls[l]), en_gset(l, 5, ui.glt[l]);
+    }
+    ui.gq = b[k++] % 3u;
+    en_gquant(ui.gq);
+    r = en_g_import(b + k, total - k);
+    for (l = 0; l < EN_GL; l++)
+        en_glen(l, G_LENS[ui.glen[l]]);
+    if (r == 0)
+        ui.gslot = (uint8_t)(slot + 1);
+    g_knobs();
+out:
+    en_scratch_done();
+    return r;
+}
+static void g_slot_key(int slot)                 /* a slot key while SAVE or HOME is held */
+{
+    static const char *const NUM[8] = {"1", "2", "3", "4", "5", "6", "7", "8"};
+    const int saved = ui.gsaved >> slot & 1u;
+    ui.gkeyused = 1;
+    if (ui.gsmode == 1) {
+        if (saved && ui.gslot != slot + 1 && ui.gconfirm != slot + 1) {
+            ui.gconfirm = (uint8_t)(slot + 1);
+            say(NUM[slot], "HAS A GROOVE: PRESS AGAIN TO REPLACE");
+            return;
+        }
+        ui.gconfirm = 0;
+        say(NUM[slot], g_save(slot) == 0 ? "SAVED" : "COULDN'T SAVE");
+    } else {
+        if (!saved) {
+            say(NUM[slot], "EMPTY");
+            return;
+        }
+        if (g_any_notes() && ui.gslot != slot + 1 && ui.gconfirm != slot + 1) {
+            ui.gconfirm = (uint8_t)(slot + 1);
+            say(NUM[slot], "PRESS AGAIN TO LOAD (THIS GROOVE GOES)");
+            return;
+        }
+        ui.gconfirm = 0;
+        say(NUM[slot], g_load(slot) == 0 ? "LOADED: PLAY" : "COULDN'T LOAD");
+    }
+}
 static void g_enter(void)
 {
     static int once;
@@ -1652,6 +1796,7 @@ static void g_enter(void)
     en_fx(0);
     ui.g_was = en_playing;
     ui.groove = 1;
+    g_slots_read();                              /* (0.10.12) which slots hold a groove */
     g_params_in();
     if (once == 1) {                             /* (0.10.3) the octaves: Keys up one, Bass down one */
         once = 2;
@@ -1834,17 +1979,30 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 say(en_playing ? "STOP" : "PLAY", "ALL THE LANES");
             }
             break;
-        case B_HOME:
-            if (down)
-                ui.gmap = (uint8_t)!ui.gmap;     /* (the Drums: the key map, or the four lanes) */
+        case B_HOME:                             /* tap: the Drums' key map, or the lanes; (0.10.12) held: a slot key
+                                                  * loads it */
+            if (down) {
+                ui.gsmode = 2;
+                ui.gkeyused = 0;
+                ui.gconfirm = 0;
+                say("LOAD", "PRESS A KEY: F3 .. F4");
+            } else {
+                if (!ui.gkeyused)
+                    ui.gmap = (uint8_t)!ui.gmap;
+                ui.gsmode = 0;
+            }
             break;
         case B_SEL:
             if (down)
                 say("SEL", "F#4 G#4 A#4 C#5: OUT / IN");
             break;
-        case B_SAVE:
-            if (down)
-                say("SAVE", "COMING IN A LATER BUILD");
+        case B_SAVE:                             /* (0.10.12) held: a slot key saves there */
+            if (down) {
+                ui.gsmode = 1;
+                ui.gconfirm = 0;
+                say("SAVE", "PRESS A KEY: F3 .. F4");
+            } else if (ui.gsmode == 1)
+                ui.gsmode = 0;
             break;
         case B_FX:                               /* (0.10.6) the knobs: the lane's sound, or its LFO */
             if (down) {
@@ -1917,6 +2075,12 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 en_gnote(lane, ui.gkey[i] - 1, 0, 0);
                 ui.gkey[i] = 0;
             }
+            continue;
+        }
+        if (ui.gsmode) {                         /* (0.10.12) SAVE or HOME held: the slots */
+            const int sl = g_slot_of((int)i);
+            if (sl >= 0)
+                g_slot_key(sl);
             continue;
         }
         if (sel) {                               /* SEL held: StoryBox's mutes */
@@ -3489,9 +3653,28 @@ static void g_lane_row(int l, int32_t y, int32_t h)
     cv_text(206, y + 2, &FONT_XS, t, rec ? K_ALERT : K_TEXT);
     cv_text(206, y + h - 14, &FONT_XS, st == EN_GS_REC ? (en_g_free ? "free" : "so far") : "beats", K_DIM);
 }
+static void draw_slots(void)                     /* (0.10.12) SAVE or HOME held: the eight slots on their keys */
+{
+    static const char *const KEY[8] = {"F3", "G3", "A3", "B3", "C4", "D4", "E4", "F4"};
+    static const char *const NUM[8] = {"1", "2", "3", "4", "5", "6", "7", "8"};
+    int i;
+    text_c(120, 4, &FONT_B, ui.gsmode == 1 ? "Save to a key" : "Load from a key", ui.gsmode == 1 ? K_ALERT : K_ACC);
+    for (i = 0; i < 8; i++) {
+        const int32_t x = 8 + (i % 4) * 57, y = 32 + (i / 4) * 52;
+        const int saved = ui.gsaved >> i & 1u, here = ui.gslot == i + 1, ask = ui.gconfirm == i + 1;
+        cv_round(x, y, 53, 46, 5, ask ? K_ALERT : here ? K_ACC : saved ? K_PANEL : mix(K_BG, K_PANEL, 8));
+        cv_round(x + 2, y + 2, 49, 42, 4, saved ? K_PANEL : K_BG);
+        text_c(x + 26, y + 4, &FONT_B, NUM[i], saved ? K_TEXT : K_DIM);
+        text_c(x + 26, y + 28, &FONT_XS, here ? "this one" : saved ? KEY[i] : "empty", here ? K_ACC : K_DIM);
+    }
+}
 static void draw_groove(void)
 {
     int l;
+    if (ui.gsmode) {
+        draw_slots();
+        return;
+    }
     if (ui.glane == EN_GL_DRUMS && ui.gmap) {
         int i, wi = 0;
         g_lane_row(EN_GL_DRUMS, 2, 34);
@@ -3958,6 +4141,7 @@ static void draw_main(void)
             h = hash(h, (uint32_t)en_g_state[l] | (uint32_t)en_g_mute[l] << 3 | (uint32_t)en_g_pend[l] << 4 |
                             (uint32_t)en_g_n[l] << 5 | (uint32_t)en_g_len[l] << 16 | (uint32_t)(en_g_glow[l] > 0.5f) << 31);
         h = hash(h, (uint32_t)(ui.g_last + 1) | (uint32_t)en_playing << 8 | (uint32_t)(ui.btn >> B_SEL & 1u) << 9);
+        h = hash(h, (uint32_t)ui.gsmode | (uint32_t)ui.gslot << 2 | (uint32_t)ui.gsaved << 6 | (uint32_t)ui.gconfirm << 14);
         break;
     }
     case 16:
@@ -4113,7 +4297,19 @@ static void leds(void)
                     b |= 1u << FX_BTN[i];
             if (ui.gpage)                        /* (0.10.11) the knobs on the LFO: FX lit */
                 b |= 1u << B_FX;
-            if (ui.btn >> B_SEL & 1u) {          /* (0.10.11) SEL held: the mute keys, a lane heard lit, out dim,
+            if (ui.gsmode) {                     /* (0.10.12) SAVE or HOME held: the slots, saved bright, empty dim,
+                                                  * this groove's blinking */
+                const int blink = (int)(plat_ms() / 250u & 1u);
+                for (i = 0; i < 8; i++) {
+                    const uint32_t m = 1u << G_SLOT_KEY[i];
+                    if (ui.gslot == i + 1)
+                        k |= blink ? m : 0u, kd |= blink ? 0u : m;
+                    else if (ui.gsaved >> i & 1u)
+                        k |= m;
+                    else
+                        kd |= m;
+                }
+            } else if (ui.btn >> B_SEL & 1u) {   /* (0.10.11) SEL held: the mute keys, a lane heard lit, out dim,
                                                   * one waiting for the bar blinking; the rest dark */
                 const int quick = (int)(plat_ms() / 150u & 1u);
                 for (i = 0; i < NKEYS; i++) {

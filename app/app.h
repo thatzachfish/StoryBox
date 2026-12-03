@@ -28,13 +28,18 @@ const int32_t *app_bt_frames(const int32_t *lr, uint32_t n);
 #ifdef APP_VERSION                       /* a release build passes its own (tools/build.py --release) */
 #define EN_VERSION APP_VERSION
 #else
-#define EN_VERSION "0.10.11"               /* StoryBox's version, shown on the System page (the install page's too) */
+#define EN_VERSION "0.10.12"               /* StoryBox's version, shown on the System page (the install page's too) */
 #endif
 
 /* the store: the project at 0xFC000 and the panel calibration at 0xDC000, where AMB-1 0.9 kept them (an update keeps
  * the pieces) */
-enum { OBJ_PROJ, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u}   /* (0.6: OBJ_BLE, the radio's address and the speakers known) */
+/* (0.10.12) Groove's eight saves, two objects each (a groove can be 6 KB; an object holds 3840 B), in the data area's
+ * 128 KB under the panel: 0xBC000 .. 0xDBFFF */
+enum { OBJ_PROJ, OBJ_PANEL, OBJ_BLE, OBJ_G0, OBJ_NOBJ = OBJ_G0 + 16 };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, \
+    0xBC000u, 0xBE000u, 0xC0000u, 0xC2000u, 0xC4000u, 0xC6000u, 0xC8000u, 0xCA000u, \
+    0xCC000u, 0xCE000u, 0xD0000u, 0xD2000u, 0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u}   /* (0.6: OBJ_BLE, the radio's
+                                                  * address and the speakers known) */
 #define APP_BLE_AT_BOOT (proj.bt_off == 0)  /* Bluetooth at power-on unless the Bluetooth page turned it off */
 #define PROJ_MAGIC 0x31425453u           /* StoryBox: "STB1" (AMB-1's "ENO1" at the same place is not read: defaults) */
 #define PROJ_FORMAT 9u                   /* 2: Freedom; 3: Tension, Meter, Energy; 4: the lead; 5: Groove; 6: punch-ins;

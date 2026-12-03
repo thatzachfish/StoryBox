@@ -2521,6 +2521,7 @@ typedef struct {
     uint32_t s0;                                 /* (free) the sample its first note fell on */
 } glane_t;
 static glane_t gl[EN_GL];
+static volatile uint8_t g_hold;                  /* (0.10.12) the lanes being saved or loaded: the clock waits */
 volatile uint8_t en_g_on, en_g_state[EN_GL], en_g_mute[EN_GL], en_g_pend[EN_GL];
 volatile uint16_t en_g_len[EN_GL], en_g_base[EN_GL], en_g_pos[EN_GL], en_g_n[EN_GL];
 volatile uint32_t en_g_tick;
@@ -2989,7 +2990,7 @@ G_APART static void g_run(void)                        /* each chunk: the ticks 
 {
     int32_t T;
     int l;
-    if (!en_g_on || !en_playing)
+    if (!en_g_on || !en_playing || g_hold)
         return;
     for (T = g_done + 1; T <= g_now(); T++) {
         {
@@ -5379,6 +5380,88 @@ static float rb_acc, ts_pos, ts_r, ts_at, ts_k0, fxw[EN_NFX];   /* (0.8.16) Tape
                                                   * speed (1: as recorded), where it stopped, Scratch's knob then */
 volatile uint8_t en_fx_on;
 volatile float en_fade = 1.0f;
+volatile uint8_t en_scratch_on;
+
+/* (0.10.12) Groove saved and loaded: the punch-ins' ring lent out as scratch (32 KB; while it's out the ring stops
+ * recording, and given back silent). The lanes as bytes: each lane's notes, length, Length set, and in or out; then
+ * every note (its tick, length, pitch, velocity: 6 bytes; undone passes left behind) */
+uint8_t *en_scratch(uint32_t *n)
+{
+    en_scratch_on = 1;
+    *n = sizeof rb;
+    return (uint8_t *)rb;
+}
+void en_scratch_done(void)
+{
+    uint32_t i;
+    for (i = 0; i < RB_N; i++)
+        rb[i] = 0;
+    en_scratch_on = 0;
+}
+static void pk16(uint8_t *b, uint32_t v) { b[0] = (uint8_t)v, b[1] = (uint8_t)(v >> 8); }
+static uint32_t up16(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8; }
+int en_g_export(uint8_t *b, int max)
+{
+    int l, k = EN_GL * 10, i;
+    g_hold = 1;
+    for (l = 0; l < EN_GL; l++) {
+        const glane_t *L = &gl[l];
+        const en_gev_t *e = &gev[GOFF[l]];
+        int n = 0;
+        const int keep = L->state == EN_GS_PLAY || L->state == EN_GS_DUB;   /* (a lane recording or armed: not yet) */
+        for (i = 0; keep && i < L->n; i++) {
+            if (e[i].hid == 1 || k + 6 > max)
+                continue;
+            pk16(b + k, e[i].t);
+            pk16(b + k + 2, e[i].dur == GDUR_HELD ? 24u : e[i].dur);
+            b[k + 4] = e[i].note, b[k + 5] = e[i].vel;
+            k += 6, n++;
+        }
+        pk16(b + l * 10, (uint32_t)n);
+        pk16(b + l * 10 + 2, keep ? L->base : 0u);
+        pk16(b + l * 10 + 4, keep ? L->len : 0u);
+        pk16(b + l * 10 + 6, L->want);
+        b[l * 10 + 8] = (uint8_t)(n ? EN_GS_PLAY : EN_GS_EMPTY);
+        b[l * 10 + 9] = (uint8_t)(L->mute ^ L->pend);   /* (out on the bar, or going out: saved out) */
+    }
+    g_hold = 0;
+    return k;
+}
+int en_g_import(const uint8_t *b, int len)       /* (stopped first: it plays from the top) */
+{
+    int l, k = EN_GL * 10, i;
+    if (len < k)
+        return -1;
+    g_hold = 1;
+    for (l = 0; l < EN_GL; l++) {
+        glane_t *L = &gl[l];
+        en_gev_t *e = &gev[GOFF[l]];
+        int n = (int)up16(b + l * 10);
+        if (n > GCAP[l] || k + 6 * n > len)
+            n = 0;
+        for (i = 0; i < n; i++, k += 6) {
+            e[i].t = (uint16_t)up16(b + k);
+            e[i].dur = (uint16_t)up16(b + k + 2);
+            e[i].note = b[k + 4], e[i].vel = b[k + 5];
+            e[i].pass = 1, e[i].hid = 0;
+        }
+        L->n = (uint16_t)n;
+        L->base = (uint16_t)up16(b + l * 10 + 2);
+        L->len = (uint16_t)up16(b + l * 10 + 4);
+        L->want = (uint16_t)up16(b + l * 10 + 6);
+        L->state = (uint8_t)(n && L->base && L->len ? EN_GS_PLAY : EN_GS_EMPTY);
+        if (L->state == EN_GS_EMPTY)
+            L->n = L->base = L->len = 0;
+        L->mute = L->pend = (uint8_t)(b[l * 10 + 9] & 1u);
+        L->pass = 1;
+        L->free = 0;
+        L->origin = 0;
+        L->s0 = 0;
+        g_pub(l);
+    }
+    g_hold = 0;
+    return 0;
+}
 
 static float rb_read(float p)                    /* the ring at p (22 kHz samples, any value), between two samples */
 {
@@ -5542,7 +5625,8 @@ static void fx_chunk(uint32_t n)                 /* once a chunk: the fades, the
         on |= 4u;
     en_fx_on = on;
     tone_set();
-    rb_held = ts == 2 || fz;                     /* (stopped, or Cloud: the ring held; else recording) */
+    rb_held = ts == 2 || fz || en_scratch_on;    /* (stopped, or Cloud: the ring held; else recording; 0.10.12: lent out
+                                                  * as scratch while a groove saves or loads) */
 }
 
 /* Glitch / Shuffle's slices: each one (Size: a 1/32, 1/16 or 1/8) heard as it is, or cut, by a hash of its place in two

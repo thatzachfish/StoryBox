@@ -95,6 +95,8 @@ The drawing at the top shows every control. Here they are in more detail.
 | PLAY | Grows or rests the garden. AMB-1 starts growing by itself when you switch it on. When it rests, the sounds slowly fade out and the reverb rings away. PLAY is lit green while it grows. |
 | REC | Freezes the chord. The reverb rings on forever, while the bells and pulse go on dry above it. Press REC again to thaw. It's lit while frozen. |
 | REC + EDIT, held | (0.10.11) Every lane cleared: a new groove |
+| SAVE held + a key F3 .. F4 | (0.10.12) Saves the groove in that slot (1 .. 8): its notes, lengths, sounds, knobs, LFOs, octaves and tempo. While SAVE is held the slot keys light: saved bright, empty dim, this groove's blinking. Saving over another groove asks for a second press. The sound stops for a moment while it writes |
+| HOME held + a key F3 .. F4 | (0.10.12) Loads that slot (stopped: PLAY starts it). Over a groove with notes it asks for a second press. A tap of HOME, as before: the lanes or the Drums' key map |
 | EDIT | Moves to the next chord at the start of the next bar, or right away while resting. |
 | HOME | Opens the Garden page, for the whole garden. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. |

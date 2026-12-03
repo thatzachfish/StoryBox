@@ -181,6 +181,13 @@ void en_grec(int lane, int cmd);
 void en_glen(int lane, int beats);             /* 0: Auto (as long as you play) */
 void en_gmute(int lane);                       /* out / in, on the next bar */
 void en_gquant(int q);
+/* (0.10.12) Groove saved and loaded: scratch room (the punch-ins' ring, lent: give it back), the lanes as bytes and
+ * back (main loop; import stopped: it plays from the top) */
+uint8_t *en_scratch(uint32_t *n);
+void en_scratch_done(void);
+int en_g_export(uint8_t *b, int max);
+int en_g_import(const uint8_t *b, int len);
+extern volatile uint8_t en_scratch_on;
 void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Square, 2 PWM, 3 Whine, 4 Clav, 5 DX EP,
                                                   * 6 Wurli, 7 Brass, 8 Reese, 9 Choir), 1 cutoff,
                                                   * 2 LFO speed (0 Free, 1 4 bars .. 9 1/16T), 3 amount, 4 shape, 5 moves */                         /* 0 off, 1 light, 2 tight */
