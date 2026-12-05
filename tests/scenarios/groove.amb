@@ -109,12 +109,12 @@ release SEL
 wait 3200
 expect gmute 1
 # (0.10.15) PRESETS: the DJ filter (left: low); ALGORITHM: Pump; back to off
-turn PRESET -4
+turn PRESET 1
 wait 200
-said FILTER LOW
-turn PRESET 4
+said QUANTIZE TIGHT
+turn PRESET -1
 wait 200
-said FILTER OFF
+said QUANTIZE LIGHT
 turn ALGO 2
 wait 200
 said TEMPO

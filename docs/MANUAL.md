@@ -426,9 +426,9 @@ Drums, and Lead (0.10.11: the story's lead instruments (0.10.14: Flute, Guitar, 
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
-| FX | (0.10.6) Flips the four knobs: the lane's sound, (0.10.15) its effects, (0.10.14) the whole groove's: (0.10.17) Pump (everything but the drums, their echo and reverb too, ducking under the kick and breathing back), Quantize, Reverb, Echo |
+| FX | (0.10.6) Flips the four knobs: the lane's sound, (0.10.15) its effects, (0.10.14) the whole groove's: (0.10.17) Pump (everything but the drums, their echo and reverb too, ducking under the kick and breathing back), Filter (0.10.18: a DJ's on the whole groove: left a low-pass, right a high-pass, the middle off), Reverb, Echo |
 | KNOB 1-4, effects | (0.10.15) The lane's own: Echo and Space (how much it goes into the echo and the reverb: the middle as at first, 0 dry, 100 twice), Grit (driven, then at the top crunchier), Wobble (its own movement on the beat: Pad its filter over a bar, Keys a chop in eighths, Bass its filter in quarters, Drums their filter in half notes, Lead a tremolo in sixteenths) |
-| PRESETS | (0.10.15) A DJ filter on the whole groove: left a low-pass closing, right a high-pass opening, the middle off |
+| PRESETS | (0.10.18) Quantize: Off, Light, Tight |
 | ALGORITHM | (0.10.17) Tempo (again) |
 | (the header) | (0.10.6) A small number at the top right: how hard the FM-1 is working (red past 85%) |
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
