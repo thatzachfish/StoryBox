@@ -3413,43 +3413,44 @@ static void horn_step(void)                     /* each sixteenth, while Horns i
 }
 static void render_horns(uint32_t n)
 {
-    const float g = pad_vol * 0.6f * mg[0], att = 1.0f / (0.008f * EN_SR), sc = fm_expf(-6.9f / (0.05f * EN_SR)),
+    const float g = pad_vol * 0.6f * mg[0], att = 1.0f / (0.008f * EN_SR), sc = fm_expf(-6.9f * 16.0f / (0.05f * EN_SR)),
                 set = fm_expf(-6.9f / (0.12f * EN_SR)), rel = fm_expf(-6.9f / (0.07f * EN_SR));
     float lvl = 0.0f;
     int k;
     uint32_t j;
+    const int one = lite_left > 0;               /* (0.10.16) shedding: one saw a voice, not two */
     for (k = 0; k < NHORN; k++) {
         float p0 = horn[k].ph[0], p1 = horn[k].ph[1], env = horn[k].env, a = 0.0f, l0 = horn[k].lp[0], l1 = horn[k].lp[1];
+        float i0 = 0.0f, i1 = 0.0f;
         const float gl = fm_cosf((horn[k].pan + 1.0f) * (FM_PI / 4.0f)) * g * horn[k].amp,
                     gr = fm_sinf((horn[k].pan + 1.0f) * (FM_PI / 4.0f)) * g * horn[k].amp;
         if (!horn[k].on)
             continue;
         for (j = 0; j < n; j++) {
-            float x, i0, i1;
+            float x, u;
             if (horn[k].wait > 0) {
                 horn[k].wait--;
                 continue;
             }
-            if (!(j & 15u)) {                    /* the bark: the filter opening with the breath */
+            if (!(j & 15u) || i0 == 0.0f) {      /* the bark: the filter opening with the breath; (0.10.16) the pitch
+                                                  * (its scoop, its fall) every 16 samples too, not every one */
                 const float fc = 380.0f + 4200.0f * env * env * horn[k].amp;
-                a = fm_minf(FM_TWO_PI * fc * (1.0f / EN_SR), 0.9f);
-            }
-            if (horn[k].t < horn[k].len)
-                env = horn[k].t < (int32_t)(0.008f * EN_SR) ? fm_minf(env + att * 1.15f, 1.15f) : 0.7f + (env - 0.7f) * set;
-            else
-                env *= rel;
-            horn[k].t++;
-            {
                 float fl = 1.0f - 0.03f * horn[k].scoop;   /* (scooping up from ~half a semitone) */
+                a = fm_minf(FM_TWO_PI * fc * (1.0f / EN_SR), 0.9f);
                 if (horn[k].fall > 0.0f && horn[k].t > horn[k].len * 2 / 3) {   /* a fall: the last third dropping */
                     const float q = (float)(horn[k].t - horn[k].len * 2 / 3) / (float)(horn[k].len / 3 + 1);
                     fl *= 1.0f - 0.2f * fm_minf(q * q, 1.5f);
                 }
                 i0 = horn[k].inc * fl * horn[k].det;
                 i1 = horn[k].inc * fl / horn[k].det;
+                horn[k].scoop *= sc;
             }
-            horn[k].scoop *= sc;
-            x = blep_saw(p0, i0) + blep_saw(p1, i1) + hnoise() * 0.12f * env;
+            if (horn[k].t < horn[k].len)
+                env = horn[k].t < (int32_t)(0.008f * EN_SR) ? fm_minf(env + att * 1.15f, 1.15f) : 0.7f + (env - 0.7f) * set;
+            else
+                env *= rel;
+            horn[k].t++;
+            x = (one ? 2.0f * blep_saw(p0, i0) : blep_saw(p0, i0) + blep_saw(p1, i1)) + hnoise() * 0.12f * env;
             p0 += i0;
             if (p0 >= 1.0f)
                 p0 -= 1.0f;
@@ -3458,7 +3459,9 @@ static void render_horns(uint32_t n)
                 p1 -= 1.0f;
             l0 += (x - l0) * a;
             l1 += (l0 - l1) * a;
-            x = fm_tanhf(l1 * env * 1.3f);
+            u = fm_clampf(l1 * env * 1.3f, -3.0f, 3.0f);   /* (0.10.16) its saturation: tanh's shape, at a fraction of
+                                                  * its cost (no exponential: one divide) */
+            x = u * (27.0f + u * u) / (27.0f + 9.0f * u * u);
             mixl[j] += x * gl;
             mixr[j] += x * gr;
             rsend[j] += x * (gl + gr) * 0.18f;
