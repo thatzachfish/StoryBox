@@ -88,7 +88,7 @@ wait 200
 shot groove_lfo.png
 tap FX
 wait 200
-said GROOVE TEMPO
+said GROOVE PUMP
 tap FX
 wait 200
 said BASS SOUND
@@ -115,12 +115,11 @@ said FILTER LOW
 turn PRESET 4
 wait 200
 said FILTER OFF
-turn ALGO 6
+turn ALGO 2
 wait 200
-said PUMP 30
-turn ALGO -6
+said TEMPO
+turn ALGO -2
 wait 200
-said PUMP OFF
 # (0.10.13) a punch-in latched (SEQ double-tapped), tapped again: its page; HOME: back to the lanes
 tap SEQ
 wait 100

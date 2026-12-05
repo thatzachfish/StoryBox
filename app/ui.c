@@ -45,7 +45,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
        K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ,
-       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB };    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
+       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP };   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
 #define NGLENS 13                              /* (0.10) Groove's lengths: Auto, then beats */
 static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
@@ -1057,6 +1057,8 @@ static int knob_get(int k)
             return g_snd_idx(l);
         if (k == K_GQ)
             return ui.gq;
+        if (k == K_GPUMP)
+            return ui.gpump;
         if (k >= K_FECHO && k <= K_FWOB)
             return ui.gfx[l][k - K_FECHO];
         if (k == K_GCUT || k == K_LRATE || k == K_LAMT || k == K_LSHAPE || k == K_LTGT)
@@ -1078,7 +1080,7 @@ static void knob_range(int k, int *lo, int *hi)
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
               k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 :
               k == K_GSND ? g_pal_n(ui.glane) - 1 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
-              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : k == K_GQ ? 2 : k >= K_FECHO && k <= K_FWOB ? 100 : 0;
+              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : k == K_GQ ? 2 : (k >= K_FECHO && k <= K_FWOB) || k == K_GPUMP ? 100 : 0;
     }
 }
 static const char *knob_name(int k)
@@ -1089,7 +1091,7 @@ static const char *knob_name(int k)
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
            k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
            k == K_LRATE ? "Speed" : k == K_LAMT ? "Amount" : k == K_LSHAPE ? "Shape" : k == K_LTGT ? "Moves" : k == K_GQ ? "Quantize" : k == K_FECHO ? "Echo" : k == K_FSPACE ? "Space" :
-           k == K_FGRIT ? "Grit" : k == K_FWOB ? "Wobble" : "";
+           k == K_FGRIT ? "Grit" : k == K_FWOB ? "Wobble" : k == K_GPUMP ? "Pump" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -1129,7 +1131,7 @@ static void knob_text(int k, char *b)
         cpy(b, Q[v > 2 || v < 0 ? 0 : v]);
     } else if (k == K_LRATE || k == K_LSHAPE || k == K_LTGT) {
         cpy(b, k == K_LRATE ? G_LRATE_NAME[v < 10 ? v : 0] : k == K_LSHAPE ? G_LSHAPE_NAME[v < 5 ? v : 0] : G_LTGT_NAME[v & 3]);
-    } else if (k == K_GCUT || k == K_LAMT || (k >= K_FECHO && k <= K_FWOB)) {
+    } else if (k == K_GCUT || k == K_LAMT || (k >= K_FECHO && k <= K_FWOB) || k == K_GPUMP) {
         itoa_u((uint32_t)v, b);
     } else if (k == K_GLEN) {                    /* (0.10) Auto, or beats */
         if (!v) {
@@ -1266,6 +1268,12 @@ static void knob_set(int k, int v)
         v = v < 0 ? 0 : v > 100 ? 100 : v;
         ui.gfx[ui.glane][k - K_FECHO] = (uint8_t)v;
         en_gset(ui.glane, 8 + (k - K_FECHO), v);
+        return;
+    }
+    if (k == K_GPUMP) {                          /* (0.10.17) Pump, a knob */
+        v = v < 0 ? 0 : v > 100 ? 100 : v;
+        ui.gpump = (uint8_t)v;
+        en_gset(0, 7, v);
         return;
     }
     if (k == K_GQ) {                             /* (0.10.14) Quantize, a knob */
@@ -1621,9 +1629,9 @@ static void g_knobs(void)                       /* (0.10.3) the picked lane's kn
     static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, K_GSND, P_BRIGHT}, {P_BELLS, K_GLEN, K_GSND, P_BTONE},
                                          {P_BASS, K_GLEN, K_GSND, P_GLIDE}, {P_PULSE, K_GLEN, P_KIT, P_SWING},
                                          {P_LLEVEL, K_GLEN, K_GSND, P_LTONE}};
-    static const uint8_t KL[4] = {K_FECHO, K_FSPACE, K_FGRIT, K_FWOB}, KG[4] = {P_TEMPO, K_GQ, P_REVERB, P_ECHO};   /* (0.10.15:
+    static const uint8_t KL[4] = {K_FECHO, K_FSPACE, K_FGRIT, K_FWOB}, KG[4] = {K_GPUMP, K_GQ, P_REVERB, P_ECHO};   /* (0.10.15:
                                                   * the LFO's page now the lane's effects) */
-    static const char *const LG[4] = {"Tempo", "Quantize", "Reverb", "Echo"};
+    static const char *const LG[4] = {"Pump", "Quantize", "Reverb", "Echo"};   /* (0.10.17: Tempo on ALGORITHM again) */
     static const char *const L4[EN_GL] = {"Bright", "Tone", "Glide", "Swing", "Tone"};
     static const char *const LL[4] = {"Echo", "Space", "Grit", "Wobble"};
     int i, l = ui.glane;
@@ -1890,7 +1898,7 @@ static void g_enter(void)
     }
     ui.glane = EN_GL_DRUMS;
     g_knobs();
-    ui.gmap = 1;
+    ui.gmap = 0;                                 /* (0.10.17: the Drums' key map gone; every lane drawn the same) */
     ui.g_last = -1;
     en_gquant(ui.gq);
     en_groove(1);
@@ -2071,9 +2079,7 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 }
                 say("LOAD", "PRESS A KEY: F3 .. F4");
             } else {
-                if (!ui.gkeyused)
-                    ui.gmap = (uint8_t)!ui.gmap;
-                ui.gsmode = 0;
+                ui.gsmode = 0;                   /* (0.10.17: a tap no longer shows the Drums' key map) */
             }
             break;
         case B_SEL:
@@ -2093,7 +2099,7 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 ui.gpage = (uint8_t)((ui.gpage + 1) % 3);   /* (0.10.14: and a third, the whole groove's) */
                 g_knobs();
                 if (ui.gpage == 2)
-                    say("GROOVE", "TEMPO, QUANTIZE");
+                    say("GROOVE", "PUMP, QUANTIZE");
                 else
                     say(G_LANE[lane], ui.gpage ? "EFFECTS" : "SOUND");
             }
@@ -2220,15 +2226,11 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             say(v < 0 ? "FILTER LOW" : "FILTER HIGH", t);
         }
     }
-    if ((e = enc_in(EN_ALGO)) != 0) {            /* (0.10.15) ALGORITHM: Pump, all but the drums ducked under the kick */
+    if ((e = enc_in(EN_ALGO)) != 0) {            /* (0.10.17) ALGORITHM: the tempo again (Pump on FX's third page) */
         char t[8];
-        int v = ui.gpump + (e > 0 ? 5 : -5);
-        v = v < 0 ? 0 : v > 100 ? 100 : v;
-        ui.gpump = (uint8_t)v;
-        en_gset(0, 7, v);
-        if (v)
-            itoa_u((uint32_t)v, t);
-        say("PUMP", v ? t : "OFF");
+        knob_set(P_TEMPO, proj.par[P_TEMPO] + (e > 0 ? 1 : -1));
+        itoa_u((uint32_t)proj.par[P_TEMPO], t);
+        say("TEMPO", t);
     }
     if (btn || keys || ch || kc)
         ui.act_t = now;
@@ -4412,7 +4414,12 @@ static void leds(void)
             k = ui.keys;
         if (!proj.leds)
             b = k = kd = 0;
-        plat_lights(b, k, 0u, kd, kd ? 1 : 0);
+        {                                        /* (0.10.17) in Groove the buttons glow too, lit when pressed or on */
+            const uint32_t bd = ui.groove ? ((1u << NB) - 1u) & ~b : 0u;
+            if (!proj.leds)
+                b = 0;
+            plat_lights(b, k, proj.leds ? bd : 0u, kd, kd || bd ? 1 : 0);
+        }
         plat_lights_mid(0, 0);
         return;
     }

@@ -426,15 +426,15 @@ Drums, and Lead (0.10.11: the story's lead instruments (0.10.14: Flute, Guitar, 
 | REC | Arms the lane (0.10.1): recording starts with the first note you play, from its nearest beat. Again: the loop closes on the nearest beat (or by itself at a Length set; REC while armed: disarmed). On a playing loop: an overdub; again: stop. Held (0.8 s): clears the lane |
 | EDIT | Undoes the last pass; held: redo |
 | PLAY | Starts or stops everything (the loops from their tops) |
-| FX | (0.10.6) Flips the four knobs: the lane's sound, (0.10.15) its effects, (0.10.14) the whole groove's (Tempo, Quantize, Reverb, Echo) |
+| FX | (0.10.6) Flips the four knobs: the lane's sound, (0.10.15) its effects, (0.10.14) the whole groove's: (0.10.17) Pump (everything but the drums, their echo and reverb too, ducking under the kick and breathing back), Quantize, Reverb, Echo |
 | KNOB 1-4, effects | (0.10.15) The lane's own: Echo and Space (how much it goes into the echo and the reverb: the middle as at first, 0 dry, 100 twice), Grit (driven, then at the top crunchier), Wobble (its own movement on the beat: Pad its filter over a bar, Keys a chop in eighths, Bass its filter in quarters, Drums their filter in half notes, Lead a tremolo in sixteenths) |
 | PRESETS | (0.10.15) A DJ filter on the whole groove: left a low-pass closing, right a high-pass opening, the middle off |
-| ALGORITHM | (0.10.15) Pump: everything but the drums (their echo and reverb too) ducks under the kick and breathes back |
+| ALGORITHM | (0.10.17) Tempo (again) |
 | (the header) | (0.10.6) A small number at the top right: how hard the FM-1 is working (red past 85%) |
 | KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
 | FX's third page | (0.10.14) Tempo, Quantize (Off, Light: halfway to the sixteenth, at first; Tight; with a Length set, a step tighter), Reverb, Echo: the whole groove's |
 | SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums, D#5 Lead (0.10.11). Out and in land on the next bar. The mute keys light: a lane heard bright, out dim, waiting for the bar blinking (the keys otherwise lit softly in Groove) |
-| HOME | The four lanes; on Drums, its key map too. Notes are drawn high or low by pitch, long by how long they're held |
+| HOME | (0.10.17: the lanes, every one drawn alike; no key map). Notes are drawn high or low by pitch, long by how long they're held |
 | ENV LFO ARP SEQ | The punch-ins, as ever, over the groove |
 | GLO twice | The modes (F: back to StoryBox) |
 
