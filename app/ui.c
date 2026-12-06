@@ -3943,7 +3943,7 @@ static void draw_system(void)
     cv_round(CX - 40, 12, 80, 84, 10, K_BG);
     draw_guy(CX, 16, blink, (int)(plat_ms() / 700u % 6u));
     text_c(CX, 70, &FONT_B, "StoryBox", K_TEXT);
-    text_c(CX, 86, &FONT_XS, "version " EN_VERSION, K_ACC);
+    text_c(CX, 86, &FONT_XS, plat_cpu2_on() ? "version " EN_VERSION ", 2 cores" : "version " EN_VERSION, K_ACC);   /* (0.10.21) */
     {   /* how it is: four pills */
         static const char *const L[4] = {"Power", "Lights", "MIDI", "Load"};
         int k;

@@ -16,6 +16,9 @@ void app_init(void)
     project_load();                      /* defaults when nothing (or another format) is saved */
     project_apply();
     plat_stats_enable(1);                /* (0.7.1-bt: the debug stats on, for the Bluetooth hunt) */
+    if (plat_cpu2_set(1) == 0)           /* (0.10.21) the second core: the Lead renders there (one core if it can't:
+                                          * fm1.toml cpu2_fallback, and the engine does it all itself) */
+        en_cpu2(plat_cpu2_run, plat_cpu2_wait);
 }
 static int32_t bt_copy[2u * APP_BLOCK];          /* (0.8.24) the render as made, for Bluetooth */
 static uint8_t bt_copied;

@@ -184,6 +184,8 @@ void en_glen(int lane, int beats);             /* 0: Auto (as long as you play) 
 void en_gmute(int lane);                       /* out / in, on the next bar */
 void en_gquant(int q);
 void en_gquant_lane(int lane, int q);           /* (0.10.19) one lane's Quantize */
+void en_cpu2(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void));   /* (0.10.21) the second core: its
+                                                 * run and wait (plat_cpu2_run, plat_cpu2_wait); unset: one core */
 /* (0.10.12) Groove saved and loaded: scratch room (the punch-ins' ring, lent: give it back), the lanes as bytes and
  * back (main loop; import stopped: it plays from the top) */
 uint8_t *en_scratch(uint32_t *n);

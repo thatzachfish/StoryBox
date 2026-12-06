@@ -504,6 +504,11 @@ with the web installer, the installer can reach the FM-1 from there, and holding
 opens m-bootloader's recovery menu. Without m-bootloader, REC starts the chip's own update mode,
 which only the rescue below can reach.
 
+(0.10.21) StoryBox uses the FM-1's second core: the Lead (yours, the stories' themes, and Groove's Lead lane) is
+rendered there while the first core does the rest. The System page says "2 cores" after the version when it's on. A few
+FM-1s have a second core that misreads now and then; if it does, StoryBox quietly goes back to one core until you switch
+off (no restart, no lost sound), and the System page shows the version alone.
+
 If a button or knob does the wrong thing, calibrate the panel. Hold OCT− and OCT+ while you switch
 the FM-1 on, and the screen asks you to press each button and turn each knob in turn.
 

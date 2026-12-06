@@ -12,6 +12,8 @@ usb_audio_out = false
 crash_history = true          # 0.7.1-bt: crashes kept in flash, a power-off loses none (the Bluetooth hunt)
 debug_stats = true            # and a snapshot of the sound's load every 5 minutes, one at each crash
 words = "words.tsv"
+cpu2 = true                    # 0.10.21: the second core, the Lead rendered there
+cpu2_fallback = true           # a unit whose second core misbehaves: one core until power-off, never a restart
 ram_layout = "packed"         # StoryBox: the RAM code, .data/.bss and the pool in one budget (464 KB): the pool was
                                # full while .bss had 45 KB spare
 include = ["dsp"]

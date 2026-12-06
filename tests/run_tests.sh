@@ -26,6 +26,8 @@ run() {
 }
 run amb sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DEN_HOST -Iapp/dsp -Ibase/include \
     -o $OUT/amb_test tests/host/amb_test.c app/dsp/amb.c -lm && $OUT/amb_test"
+run cpu2 sh -c "$CC -O2 -ffp-contract=off -std=gnu99 -Wall -Wextra -Wdouble-promotion -Werror -DEN_HOST -Iapp/dsp -Ibase/include \
+    -o $OUT/cpu2_test tests/host/cpu2_test.c app/dsp/amb.c -lm && $OUT/cpu2_test"
 if [ -f $B/storybox.fwsc ]; then
     run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/storybox.fwsc"
     run update-loader sh -c "head -c 100000 $B/storybox.bin > $OUT/old_app.bin && \

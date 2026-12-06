@@ -3295,6 +3295,11 @@ static void drain(void)
 /* --------------------------------------------------------------- render --- */
 #define BLK 256
 static float mixl[BLK], mixr[BLK], rsend[BLK], esend[BLK];
+/* (0.10.21) the second core's: the Lead (and its lane's synth and effects in Groove) rendered there, beside the rest,
+ * then added in. cr: which set a renderer writes (0 the mix, 1 these) */
+static float c2l[BLK], c2r[BLK], c2rs[BLK], c2es[BLK];
+static uint32_t lnoise = 33333u;                 /* (the Lead's own dice: the cores never share one) */
+static uint8_t c2_moff[8], c2_mn;               /* (its note-offs, sent by the first core after: MIDI is the first's) */
 
 /* the pad's bus: a 12 dB low-pass, darker than it sounds on paper (Brian Eno darkened everything: the
  * Synthi's filter below half, then tape). No chorus: a modulated delay against pure tones beats (on
@@ -4997,8 +5002,9 @@ static void ans_tick(uint32_t n)                 /* each chunk: is the call over
 /* (0.7) one set of voices, one sound: the player's lead (lead[], Lead's sound), or a theme's voice (its own sound,
  * never a plucked string: those keep ks[] per player voice). vol: its level; glide_t: its glide (s); bs: its bowed
  * body's resonators; the vibrato's and tremolo's phases, moved once a chunk by render_lead */
-static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, float glide_t, float (*bs)[3][2])
+static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, float glide_t, float (*bs)[3][2], int cr)
 {
+    float *const Ol = cr ? c2l : mixl, *const Or = cr ? c2r : mixr, *const Ors = cr ? c2rs : rsend, *const Oes = cr ? c2es : esend;
     int i, kind = LEADS[sd].kind;
     const float g = vol * 0.4f * LEADS[sd].gain, dt = 1.0f + LEADS[sd].detune;
     const int body = kind == LK_BOWED ? LEADS[sd].body : 0;
@@ -5044,8 +5050,8 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
             case LK_FLUTE: {
                 float nz, br;
                 x = sine(cph + 4.0f + fl * sine(cph)) + 0.12f * sine(2.0f * cph) + 0.05f * sine(3.0f * cph);
-                noise = noise * 1664525u + 1013904223u;
-                nz = (float)(int32_t)noise * (1.0f / 2147483648.0f);
+                lnoise = lnoise * 1664525u + 1013904223u;
+                nz = (float)(int32_t)lnoise * (1.0f / 2147483648.0f);
                 blp += (nz - blp) * 0.28f;       /* the breath: noise, band-passed (~1.5 .. 6 kHz) */
                 bhp += (blp - bhp) * 0.06f;
                 br = (blp - bhp) * LEADS[sd].breath * (1.0f + 6.0f * chiff);
@@ -5109,8 +5115,8 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                 xr = x;
             if ((kind == LK_PIANO || kind == LK_BOWED) && LEADS[sd].breath > 0.0f) {   /* the hammer's knock, the bow's hiss */
                 float nz, h;
-                noise = noise * 1664525u + 1013904223u;
-                nz = (float)(int32_t)noise * (1.0f / 2147483648.0f);
+                lnoise = lnoise * 1664525u + 1013904223u;
+                nz = (float)(int32_t)lnoise * (1.0f / 2147483648.0f);
                 blp += (nz - blp) * (kind == LK_PIANO ? 0.12f : 0.3f);
                 bhp += (blp - bhp) * 0.04f;
                 h = (blp - bhp) * LEADS[sd].breath * (kind == LK_PIANO ? 9.0f * chiff : 1.0f + 2.5f * chiff);
@@ -5125,10 +5131,10 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                     bodl[j] += ol;
                     bodr[j] += orr;
                 } else {
-                    mixl[j] += ol;
-                    mixr[j] += orr;
-                    rsend[j] += (ol + orr) * lv_rs;
-                    esend[j] += (ol + orr) * lv_es;
+                    Ol[j] += ol;
+                    Or[j] += orr;
+                    Ors[j] += (ol + orr) * lv_rs;
+                    Oes[j] += (ol + orr) * lv_es;
                 }
             }
             cph += pi;
@@ -5157,15 +5163,19 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
         }
         if (amp * rel < 0.0005f) {
             v->on = 0;
-            if (v->held)
-                midi(0x84, v->note, 0);
+            if (v->held) {
+                if (!cr)
+                    midi(0x84, v->note, 0);
+                else if (c2_mn < sizeof c2_moff)
+                    c2_moff[c2_mn++] = v->note;
+            }
         }
     }
     if (body) {                                  /* the body: three resonators a side, and a little of the string */
         const float (*bp)[3] = BODY[body - 1];
         int c, k;
         for (c = 0; c < 2; c++) {
-            float *b = c ? bodr : bodl, *o = c ? mixr : mixl;
+            float *b = c ? bodr : bodl, *o = c ? Or : Ol;
             for (k = 0; k < 3; k++) {
                 const float f = FM_TWO_PI * bp[k][0] * (1.0f / EN_SR), q = 1.0f / bp[k][1], gk = bp[k][2] * q * 2.2f;
                 float band = bs[c][k][0], low = bs[c][k][1];
@@ -5174,15 +5184,15 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                     band += f * hi;
                     low += f * band;
                     o[j0] += band * gk;
-                    rsend[j0] += band * gk * lv_rs;
-                    esend[j0] += band * gk * lv_es;
+                    Ors[j0] += band * gk * lv_rs;
+                    Oes[j0] += band * gk * lv_es;
                 }
                 bs[c][k][0] = band;
                 bs[c][k][1] = low;
             }
             for (j0 = 0; j0 < n; j0++) {
                 o[j0] += b[j0] * 0.3f;
-                rsend[j0] += b[j0] * 0.3f * lv_rs;
+                Ors[j0] += b[j0] * 0.3f * lv_rs;
             }
         }
     }
@@ -5369,7 +5379,7 @@ static void theme_bar(void)                      /* every sixteenth: the theme's
         theme_stop();
 }
 
-static void theme_render(uint32_t n)
+static void theme_render(uint32_t n, int cr)
 {
     int p;
     const float tone = lead_tone;
@@ -5378,13 +5388,13 @@ static void theme_render(uint32_t n)
     lv_es = (float)par[P_OSECHO] * 0.01f;
     for (p = 0; p < TH_PARTS; p++)
         if (thv[p].on)
-            render_lead_v(n, &thv[p], 1, th_snd[p], (float)par[P_OSLEVEL] * 0.0119f, 0.035f, th_body[p]);
+            render_lead_v(n, &thv[p], 1, th_snd[p], (float)par[P_OSLEVEL] * 0.0119f, 0.035f, th_body[p], cr);
     lead_tone = tone;
     lv_rs = 0.3f;
     lv_es = 0.33f;
 }
 
-static void render_lead(uint32_t n)
+static void render_lead(uint32_t n, int cr)
 {
     lead_vib += (float)n * (5.2f / EN_SR);       /* one slow vibrato for the chunk */
     if (lead_vib >= 1.0f)
@@ -5392,8 +5402,8 @@ static void render_lead(uint32_t n)
     lead_trem += (float)n * (4.6f / EN_SR);      /* the Rhodes' tremolo, side to side */
     if (lead_trem >= 1.0f)
         lead_trem -= 1.0f;
-    render_lead_v(n, lead, NLEAD, par[P_LSOUND], lead_vol, lead_glide_t, body_s);
-    theme_render(n);
+    render_lead_v(n, lead, NLEAD, par[P_LSOUND], lead_vol, lead_glide_t, body_s, cr);
+    theme_render(n, cr);
 }
 
 /* ------------------------------------------------------------- punch-in --- */
@@ -6289,10 +6299,10 @@ G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at t
     do {                                                                                                             \
         const float y = o * v->amp * vl;                                                                             \
         v->amp += (et - v->amp) * ek;                                                                                \
-        mixl[j] += y * gl;                                                                                           \
-        mixr[j] += y * gr;                                                                                           \
-        rsend[j] += y * rs;                                                                                          \
-        esend[j] += y * es;                                                                                          \
+        Ol[j] +=  y * gl;                                                                                           \
+        Or[j] +=  y * gr;                                                                                           \
+        Ors[j] += y * rs;                                                                                          \
+        Oes[j] += y * es;                                                                                          \
     } while (0)
 #define SYN_LP(X)                                                                                                    \
     do {                                                                                                             \
@@ -6306,8 +6316,9 @@ G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at t
         if (v->ph0 >= 1.0f)                                                                                          \
             v->ph0 -= 1.0f;                                                                                          \
     } while (0)
-G_APART static void render_syn(int l, uint32_t n)
+G_APART static void render_syn(int l, uint32_t n, int cr)
 {
+    float *const Ol = cr ? c2l : mixl, *const Or = cr ? c2r : mixr, *const Ors = cr ? c2rs : rsend, *const Oes = cr ? c2es : esend;
     const int w = gsyn_w[l] < NSYNW ? gsyn_w[l] : 0;
     const spatch_t *P = &SP[w];
     const float ka = 1.0f - fm_expf(-1.0f / (P->att * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (P->rel * EN_SR));
@@ -6485,8 +6496,9 @@ G_APART static void lane_begin(uint32_t n)
         mixl[j] = mixr[j] = rsend[j] = esend[j] = 0.0f;
     }
 }
-G_APART static void lane_end(int l, uint32_t n)
+G_APART static void lane_fx(int l, uint32_t n, int cr)   /* (0.10.21: the lane's effects, on either core's buffers) */
 {
+    float *const mL = cr ? c2l : mixl, *const mR = cr ? c2r : mixr, *const mRS = cr ? c2rs : rsend, *const mES = cr ? c2es : esend;
     const float a = (float)glfo_amt[l] * 0.01f, v0 = glfo_v0[l], dv = (glfo_v1[l] - glfo_v0[l]) / (float)n;
     const int tg = glfo_tgt[l];
     uint32_t j;
@@ -6504,7 +6516,7 @@ G_APART static void lane_end(int l, uint32_t n)
         const float q = gr > 0.5f ? 4.0f + 60.0f * (1.0f - gr) * 2.0f : 0.0f;   /* (the levels left, at the top) */
         for (j = 0; j < n; j++) {
             const float pg = p0 + dp * (float)j;
-            float x = mixl[j], y = mixr[j];
+            float x = mL[j], y = mR[j];
             if (gr > 0.0f) {
                 x *= dr, y *= dr;
                 x = x / (1.0f + fm_fabsf(x)) * mk;
@@ -6514,21 +6526,21 @@ G_APART static void lane_end(int l, uint32_t n)
                     y = (float)(int)(y * q) / q;
                 }
             }
-            mixl[j] = x * pg, mixr[j] = y * pg;
-            esend[j] = (esend[j] * es + (x + y) * ea) * pg;
-            rsend[j] = (rsend[j] * rs + (x + y) * ra) * pg;
+            mL[j] = x * pg, mR[j] = y * pg;
+            mES[j] = (mES[j] * es + (x + y) * ea) * pg;
+            mRS[j] = (mRS[j] * rs + (x + y) * ra) * pg;
         }
     }
     if (a > 0.0f && tg == 1) {                   /* Volume: down from full, by Amount */
         for (j = 0; j < n; j++) {
             const float g = 1.0f - a * (0.5f - 0.5f * (v0 + dv * (float)j));
-            mixl[j] *= g, mixr[j] *= g, rsend[j] *= g, esend[j] *= g;
+            mL[j] *= g, mR[j] *= g, mRS[j] *= g, mES[j] *= g;
         }
     } else if (a > 0.0f && tg == 3) {            /* Pan: side to side */
         for (j = 0; j < n; j++) {
             const float p = a * (v0 + dv * (float)j);
-            mixl[j] *= fm_minf(1.0f, 1.0f - p);
-            mixr[j] *= fm_minf(1.0f, 1.0f + p);
+            mL[j] *= fm_minf(1.0f, 1.0f - p);
+            mR[j] *= fm_minf(1.0f, 1.0f + p);
         }
     } else if (a > 0.0f && tg == 0 && (l == EN_GL_DRUMS || !gsyn_w[l])) {   /* Filter (the synths: their own) */
         const float f0 = fm_clampf(12000.0f * fm_exp2f(-7.0f * a * (0.5f - 0.5f * v0)), 40.0f, 15000.0f);
@@ -6538,14 +6550,19 @@ G_APART static void lane_end(int l, uint32_t n)
         float *z = glf[l];
         for (j = 0; j < n; j++) {
             const float c = c0 + dc * (float)j;
-            z[0] += c * (mixl[j] - z[0]), z[1] += c * (z[0] - z[1]), mixl[j] = z[1];
-            z[2] += c * (mixr[j] - z[2]), z[3] += c * (z[2] - z[3]), mixr[j] = z[3];
-            z[4] += c * (rsend[j] - z[4]), z[5] += c * (z[4] - z[5]), rsend[j] = z[5];
-            z[6] += c * (esend[j] - z[6]), z[7] += c * (z[6] - z[7]), esend[j] = z[7];
+            z[0] += c * (mL[j] - z[0]), z[1] += c * (z[0] - z[1]), mL[j] = z[1];
+            z[2] += c * (mR[j] - z[2]), z[3] += c * (z[2] - z[3]), mR[j] = z[3];
+            z[4] += c * (mRS[j] - z[4]), z[5] += c * (z[4] - z[5]), mRS[j] = z[5];
+            z[6] += c * (mES[j] - z[6]), z[7] += c * (z[6] - z[7]), mES[j] = z[7];
         }
         for (j = 0; j < 8; j++)                  /* (0.10.10: flushed: see the pad's) */
             z[j] = fm_flush(z[j]);
     }
+}
+G_APART static void lane_end(int l, uint32_t n)
+{
+    uint32_t j;
+    lane_fx(l, n, 0);
     for (j = 0; j < n; j++) {
         mixl[j] += aside_l[j], mixr[j] += aside_r[j], rsend[j] += aside_rs[j], esend[j] += aside_es[j];
     }
@@ -6596,6 +6613,24 @@ static int lane_plain(int l)                     /* (0.10.19) a lane with nothin
     return !own && g_lfx[l][0] == 50 && g_lfx[l][1] == 50 && !g_lfx[l][2] && !glfo_amt[l] &&
            (!g_pump || l == EN_GL_DRUMS);
 }
+/* (0.10.21) the second core's job: the Lead (the player's, the themes), and in Groove the Lead lane's synth and its
+ * effects, into c2l..c2es. Nothing in it touches what the first core renders meanwhile: the Lead's own voices, dice,
+ * scratch and note-offs (c2_moff); the settings it reads were set before the chunk */
+static int (*en_c2_run)(void (*)(uint32_t), uint32_t);
+static int (*en_c2_wait)(void);
+void en_cpu2(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void)) { en_c2_run = run, en_c2_wait = wait; }
+G_APART static void c2_job(uint32_t n)
+{
+    uint32_t j;
+    for (j = 0; j < n; j++)
+        c2l[j] = c2r[j] = c2rs[j] = c2es[j] = 0.0f;
+    render_lead(n, 1);
+    if (en_g_on) {
+        render_syn(EN_GL_LEAD, n, 1);
+        if (!lane_plain(EN_GL_LEAD))
+            lane_fx(EN_GL_LEAD, n, 1);
+    }
+}
 G_APART static void render_groove(uint32_t n)   /* (0.10.6) Groove: each lane alone, its synth with it, its effects on it
                                                   * (0.10.19: a lane with none, straight into the mix: no copying) */
 {
@@ -6609,20 +6644,22 @@ G_APART static void render_groove(uint32_t n)   /* (0.10.6) Groove: each lane al
         if (!p)                                                                                                      \
             lane_end(L, n);                                                                                          \
     } while (0)
-    LANE(EN_GL_CHORDS, (render_pad(n), shimmer(n), render_syn(EN_GL_CHORDS, n)));
-    LANE(EN_GL_BASS, (render_bass(n), render_syn(EN_GL_BASS, n), drive(n)));
-    LANE(EN_GL_KEYS, (render_bells(n), render_syn(EN_GL_KEYS, n)));
+    LANE(EN_GL_CHORDS, (render_pad(n), shimmer(n), render_syn(EN_GL_CHORDS, n, 0)));
+    LANE(EN_GL_BASS, (render_bass(n), render_syn(EN_GL_BASS, n, 0), drive(n)));
+    LANE(EN_GL_KEYS, (render_bells(n), render_syn(EN_GL_KEYS, n, 0)));
     LANE(EN_GL_DRUMS, (render_drums(n), crush(n)));
-    LANE(EN_GL_LEAD, (render_lead(n), render_syn(EN_GL_LEAD, n)));
+    /* (0.10.21) the Lead: on the second core (c2_job) */
 #undef LANE
 }
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j;
     const float rg = rev_send * rev_in_gain * (1.0f - 0.25f * arcm), eg = en_g_on ? fm_maxf(echo_send, 0.0025f) : echo_send;
+    int c2;
     for (j = 0; j < n; j++)
         mixl[j] = mixr[j] = rsend[j] = esend[j] = 0.0f;
     fx_chunk(n);
+    c2 = en_c2_run && en_c2_run(c2_job, n);      /* (0.10.21) the Lead to the second core, while this one does the rest */
     if (__builtin_expect(en_g_on, 0)) {          /* (0.10.6) Groove: each lane alone (0.10.9: in its own function) */
         render_groove(n);
     } else {
@@ -6637,8 +6674,14 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_drums(n);
     crush(n);
     alone_end(n);
-    render_lead(n);                              /* (0.10.11: in Groove, in the Lead's own strip) */
     }
+    if (!c2 || !en_c2_wait || en_c2_wait() < 0)  /* (one core, or the second given up and the job dropped: here) */
+        c2_job(n);
+    for (j = 0; j < n; j++)
+        mixl[j] += c2l[j], mixr[j] += c2r[j], rsend[j] += c2rs[j], esend[j] += c2es[j];
+    for (j = 0; j < c2_mn; j++)
+        midi(0x84, c2_moff[j], 0);
+    c2_mn = 0;
     render_surf(n);
     render_buzz(n);
     const int pumping = en_g_on && g_pump;
