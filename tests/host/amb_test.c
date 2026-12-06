@@ -708,6 +708,29 @@ int main(void)
         CHECK(!bad && a1 > 1000.0f, "a lane's Grit: heard, unbroken (%.0f)", (double)a1);
         en_gnote(EN_GL_CHORDS, 60, 0, 0);
         en_gnote(EN_GL_CHORDS, 67, 0, 0);
+        run_n(4u * 44100u);
+        {                                        /* (0.10.19) a lane's Space and Echo: a short bass note leaves a tail
+                                                  * with them up, well over both at 0 */
+            float t[3];
+            int k;
+            en_gset(EN_GL_BASS, 0, 1);
+            for (k = 0; k < 3; k++) {
+                en_gset(EN_GL_BASS, 8, k == 1 ? 100 : 0);
+                en_gset(EN_GL_BASS, 9, k == 2 ? 100 : 0);
+                run_n(2205u);
+                en_gnote(EN_GL_BASS, 43, 110, 1);
+                run_n(4410u);
+                en_gnote(EN_GL_BASS, 43, 0, 0);
+                run_n(26460u);
+                t[k] = g_rms(44100u, &bad);
+                run_n(5u * 44100u);
+            }
+            en_gset(EN_GL_BASS, 8, 50);
+            en_gset(EN_GL_BASS, 9, 50);
+            en_gset(EN_GL_BASS, 0, 0);
+            CHECK(!bad && t[1] > 2.0f * t[0] + 300.0f && t[2] > 2.0f * t[0] + 300.0f,
+                  "a lane's Echo and Space: tails (%.0f, %.0f), well over both at 0 (%.0f)", (double)t[1], (double)t[2], (double)t[0]);
+        }
         en_groove(0);
         run_n(22050u);
     }

@@ -143,7 +143,7 @@ static struct {
     uint32_t glo_t;                    /* GLO's last tap (twice: the modes) */
     uint8_t pick, pick_from, pick_back;   /* (0.10) the modes' picker up; from (0 StoryBox, 1 Groove, 2 Controller);
                                          * the page it came from */
-    uint8_t groove, glane, g_was, gq, gmap;   /* (0.10) Groove on; the lane picked; the story playing before; quantize;
+    uint8_t groove, glane, g_was, gq_unused, gmap;   /* (0.10) Groove on; the lane picked; the story playing before; quantize;
                                          * the Drums' key map shown */
     uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
     uint8_t gpage;                     /* (0.10.6) Groove's knobs: 0 the lane's sound, 1 its LFO (FX flips) */
@@ -151,6 +151,7 @@ static struct {
                                                   * loads); the groove's own slot (1..8, 0 none); a second press asked
                                                   * for (slot + 1); a key used while held (HOME's tap then no toggle) */
     uint8_t gsaved;                    /* the slots holding a groove (bit per slot) */
+    uint8_t gq[EN_GL];                 /* (0.10.19) each lane's Quantize: 0 Off, 1 Light, 2 Tight */
     uint8_t gfx[EN_GL][4];             /* (0.10.15) each lane's Echo, Space, Grit, Wobble */
     int8_t gdj;                        /* PRESETS's DJ filter: -50 low-pass .. 50 high-pass */
     uint8_t gpump;                     /* ALGORITHM's Pump */
@@ -989,7 +990,8 @@ static const uint8_t G_PAL0[] = {0, 1, 2, 3, 109, 107, 102};          /* Pad: Rh
 static const uint8_t G_PAL1[] = {0, 1, 2, 3, 5, 6, 7, 104, 105, 106}; /* Keys: Bells Kalimba Marimba Vibes Glass Felt piano
                                                   * Koto, Clav DX EP Wurli */
 static const uint8_t G_PAL2[] = {0, 1, 2, 3, 5, 108, 101};            /* Bass: Round Upright Synth Sub Thump, Reese Square */
-static const uint8_t G_PAL4[] = {2, 3, 5, 7, 103};                    /* Lead: Flute Guitar Violin Slide, Whine */
+static const uint8_t G_PAL4[] = {2, 3, 5, 7, 103, 104, 105, 106, 107}; /* Lead: Flute Guitar Violin Slide, Whine Clav
+                                                                         * DX EP Wurli Brass (0.10.19) */
 static int g_pal_n(int l);
 static const uint8_t *g_pal(int l, int *n)
 {
@@ -1056,7 +1058,7 @@ static int knob_get(int k)
         if (k == K_GSND)
             return g_snd_idx(l);
         if (k == K_GQ)
-            return ui.gq;
+            return ui.gq[l];
         if (k == K_GPUMP)
             return ui.gpump;
         if (k == K_GDJ)
@@ -1296,8 +1298,8 @@ static void knob_set(int k, int v)
     }
     if (k == K_GQ) {                             /* (0.10.14) Quantize, a knob */
         v = v < 0 ? 0 : v > 2 ? 2 : v;
-        ui.gq = (uint8_t)v;
-        en_gquant(v);
+        ui.gq[ui.glane] = (uint8_t)v;
+        en_gquant_lane(ui.glane, v);
         return;
     }
     if (k >= K_GSND && k <= K_LTGT) {            /* (0.10.6) Groove's sound and LFO knobs */
@@ -1762,7 +1764,8 @@ static int g_save(int slot)
         static uint8_t gen_n;
         gen = ++gen_n ? gen_n : ++gen_n;
     }
-    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '2';  /* (0.10.15: 2, the lanes' effects, the DJ knob, Pump) */
+    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '3';   /* (0.10.19: 3, each lane's Quantize) */
+     /* (0.10.15: 2, the lanes' effects, the DJ knob, Pump) */
     b[6] = gen;
     b[7] = (uint8_t)P_NPARAMS;
     for (p = 0; p < P_NPARAMS; p++, k += 2)
@@ -1772,9 +1775,11 @@ static int g_save(int slot)
         b[k + 4] = ui.gls[l], b[k + 5] = ui.glt[l], b[k + 6] = (uint8_t)(ui.goct[l] + 8), b[k + 7] = ui.glen[l];
         b[k + 8] = ui.gfx[l][0], b[k + 9] = ui.gfx[l][1], b[k + 10] = ui.gfx[l][2], b[k + 11] = ui.gfx[l][3];
     }
-    b[k++] = ui.gq;
+    b[k++] = ui.gq[0];
     b[k++] = (uint8_t)(ui.gdj + 50);
     b[k++] = ui.gpump;
+    for (l = 0; l < EN_GL; l++)
+        b[k++] = ui.gq[l];
     n = en_g_export(b + k, (int)cap - 4096 - k);
     k += n;
     b[4] = (uint8_t)k, b[5] = (uint8_t)(k >> 8);
@@ -1800,9 +1805,9 @@ static int g_load(int slot)
     uint32_t cap;
     uint8_t *b = en_scratch(&cap);
     int n = plat_store_load(OBJ_G0 + 2 * slot, b, PLAT_STORE_MAX), total, k = G_HDR, l, p, np, r = -1, v2;
-    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] != '1' && b[3] != '2'))
+    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] < '1' || b[3] > '3'))
         goto out;
-    v2 = b[3] == '2';
+    v2 = b[3] >= '2';
     total = b[4] | b[5] << 8;
     if (total > n) {                             /* the second part: its count the same, then the rest */
         uint8_t *c = b + cap - 4096;
@@ -1834,14 +1839,24 @@ static int g_load(int slot)
         for (q = 0; q < 4; q++)
             en_gset(l, 8 + q, ui.gfx[l][q]);
     }
-    ui.gq = b[k++] % 3u;
-    en_gquant(ui.gq);
+    {
+        const uint8_t q0 = b[k++] % 3u;
+        for (l = 0; l < EN_GL; l++)
+            ui.gq[l] = q0;
+    }
     ui.gdj = 0, ui.gpump = 0;
     if (v2) {
         ui.gdj = (int8_t)(b[k] > 100 ? 0 : b[k] - 50);
         ui.gpump = b[k + 1] > 100 ? 100 : b[k + 1];
         k += 2;
     }
+    if (b[3] >= '3') {                           /* (each lane's Quantize) */
+        for (l = 0; l < EN_GL; l++)
+            ui.gq[l] = b[k + l] % 3u;
+        k += EN_GL;
+    }
+    for (l = 0; l < EN_GL; l++)
+        en_gquant_lane(l, ui.gq[l]);
     en_gset(0, 6, ui.gdj + 50);
     en_gset(0, 7, ui.gpump);
     r = en_g_import(b + k, total - k);
@@ -1887,7 +1902,8 @@ static void g_enter(void)
     int i;
     if (!once) {
         once = 1;
-        ui.gq = 1;                               /* (quantize: Light at first) */
+        for (i = 0; i < EN_GL; i++)
+            ui.gq[i] = 1;                        /* (quantize: Light at first) */
     }
     if (ui.lead)
         for (i = 0; i < NKEYS; i++)
@@ -1918,7 +1934,8 @@ static void g_enter(void)
     g_knobs();
     ui.gmap = 0;                                 /* (0.10.17: the Drums' key map gone; every lane drawn the same) */
     ui.g_last = -1;
-    en_gquant(ui.gq);
+    for (i = 0; i < EN_GL; i++)
+        en_gquant_lane(i, ui.gq[i]);
     en_groove(1);
     ui.key_held |= ui.keys;
     set_view(V_GROOVE);
@@ -2230,11 +2247,12 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
     }
     if ((e = enc_in(EN_PRESET)) != 0) {          /* (0.10.18) PRESETS: Quantize (the DJ filter on FX's third page) */
         static const char *const Q[3] = {"OFF", "LIGHT", "TIGHT"};
-        int q = ui.gq + (e > 0 ? 1 : -1);
+        int q = ui.gq[ui.glane] + (e > 0 ? 1 : -1);   /* (0.10.19: the picked lane's) */
         q = q < 0 ? 0 : q > 2 ? 2 : q;
-        ui.gq = (uint8_t)q;
-        en_gquant(q);
-        say("QUANTIZE", Q[q]);
+        ui.gq[ui.glane] = (uint8_t)q;
+        en_gquant_lane(ui.glane, q);
+        (void)Q;
+        say(G_LANE[ui.glane], q == 0 ? "QUANTIZE OFF" : q == 1 ? "QUANTIZE LIGHT" : "QUANTIZE TIGHT");
     }
     if ((e = enc_in(EN_ALGO)) != 0) {            /* (0.10.17) ALGORITHM: the tempo again (Pump on FX's third page) */
         char t[8];
