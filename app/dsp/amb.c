@@ -5145,8 +5145,11 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                                                                  * its damper) fade once let go */
                 rel *= rdec;
         }
-        v->cph = cph, v->cph2 = cph2, v->mph = mph, v->mph2 = mph2, v->amp = amp, v->amp2 = amp2, v->att = att;
-        v->idx = idx, v->idx2 = idx2, v->rel = rel, v->inc = inc, v->blp = blp, v->bhp = bhp, v->chiff = chiff;
+        /* (0.10.20) the fades flushed: a held flute's chiff, decaying forever, went denormal, and each sample after
+         * cost the processor many times over (the Lead's load) */
+        v->cph = cph, v->cph2 = cph2, v->mph = mph, v->mph2 = mph2, v->amp = fm_flush(amp), v->amp2 = fm_flush(amp2);
+        v->att = att, v->idx = fm_flush(idx), v->idx2 = fm_flush(idx2), v->rel = rel, v->inc = inc;
+        v->blp = fm_flush(blp), v->bhp = fm_flush(bhp), v->chiff = fm_flush(chiff), v->kslp = fm_flush(v->kslp);
         if (kind == LK_STRING) {                 /* the string: done once it has died away */
             int e = ks[i][(v->ksw - 1) & (KS_N - 1)], e2 = ks[i][(v->ksw - 7) & (KS_N - 1)];
             if (v->vt > 0.2f && (e < 0 ? -e : e) + (e2 < 0 ? -e2 : e2) < 7)
