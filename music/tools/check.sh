@@ -7,5 +7,10 @@ OUT=${1:-build/check}
 mkdir -p "$OUT"
 gcc -O2 -std=gnu99 -DEN_HOST -Iapp/dsp -Ibase/include -o "$OUT/check" music/tools/storybox_check.c app/dsp/amb.c -lm
 "$OUT/check" "$OUT" > "$OUT/manifest.tsv"
-python3 music/tools/measure.py "$OUT"
-python3 music/tools/measure.py "$OUT" --kits
+if python3 -c "import librosa, soundfile" 2>/dev/null; then
+    python3 music/tools/measure.py "$OUT"
+    python3 music/tools/measure.py "$OUT" --kits
+else
+    echo "(librosa or soundfile missing: the per-sound table skipped; the kit matrix below needs numpy only)"
+fi
+python3 music/tools/kitmatrix.py "$OUT" --brief      # brief 001's acceptance (numpy only)

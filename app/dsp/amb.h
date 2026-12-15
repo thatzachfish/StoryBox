@@ -193,6 +193,10 @@ void en_scratch_done(void);
 int en_g_export(uint8_t *b, int max);
 int en_g_import(const uint8_t *b, int len);
 extern volatile uint8_t en_scratch_on;
+#define EN_NKIT 5                                /* (0.10.22) the drum kits: their sounds (a story's Style brings
+                                                  * its own; Groove picks with en_gset(EN_GL_DRUMS, 12, kit)) */
+extern const char *const EN_KIT_NAME[EN_NKIT];
+int en_style_kit(int style);                    /* (0.10.22) a Style's kit (an old kit's: Boom bap's Dusty) */
 void en_gset(int lane, int what, int v);         /* (0.10.6) 0 synth (0 its own, 1 Square, 2 PWM, 3 Whine, 4 Clav, 5 DX EP,
                                                   * 6 Wurli, 7 Brass, 8 Reese, 9 Choir), 1 cutoff,
                                                   * 2 LFO speed (0 Free, 1 4 bars .. 9 1/16T), 3 amount, 4 shape, 5 moves */                         /* 0 off, 1 light, 2 tight */

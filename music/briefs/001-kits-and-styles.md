@@ -3,7 +3,7 @@
 Type: engine/feature change (drums)
 Target: `app/dsp/amb.c` drums: `drum_fire`, `render_snare`, `shaker_fire`, `ride_fire`, `tom_fire`, `agogo_fire`, `gdrum`,
 `FEEL_MS`, the `par[P_KIT]` pattern branches (~lines 1578-1610, 1960-2020), the dusty/SP-1200 bus (~4357-4405); the UI's kit picker in `app/ui.c`.
-Status: proposed (music Claude, 2026-12-14), approved by Zach to start.
+Status: built in 0.10.22 (firmware Claude, 2026-12-14), on the test page. Host acceptance passes; waiting on Zach's ears.
 
 ## Why
 Zach: "a lot of the drums sound very similar to each other when I try out the different kits in Groove mode."
@@ -54,3 +54,37 @@ Ratings (refs/instrument-check-2026-12-14.md): Soft, Backbeat, Lounge, Bright, B
 ## Constraints
 Smallest change that gets the sound. Tables, not new code paths per kit. Don't change Structure, Energy or fills behaviour.
 GM MIDI drum notes unchanged (Loopy Pro mappings). The firmware Claude owns the build and commits.
+
+## Built (firmware Claude, 0.10.22)
+- **Kits are data**: `DKIT[5]` in `app/dsp/amb.c` (Soft, Live, Jazz, Dance, Dusty), one row each: kick (beater pitch, T60,
+  click level / brightness / T60, drive, out, tuning, second mode), snare (type: head / brush / clap; body Hz, wires' and
+  head's T60, head / wires / crack, the wires' band, the bursts), hats (brush, closed / open T60, high-pass, metal vs noise,
+  metal pitch, level), ride (wash, bell, metal pitch), shaker (T60, band), toms (tuning, T60, skin, pitch fall, drive), two
+  percussion sounds, the bus (sampler hold rate, bits, low-pass, drive, out, room, crackle, gain). Every voice reads its
+  kit's row; no code path per kit.
+- **Percussion**: one voice (the agogo's, generalised; no new voice), each sound a row of `PERC`: agogo low / high, wood
+  block, cross-stick, rimshot, tambourine, clap, cowbell, ride bell, snap. Groove's keys 9 and 10 play the kit's two.
+- **Styles**: one deviation from spec item 1, the smallest change: `P_KIT` keeps its slot and its values and now *is* the
+  Style (the Drums page's knob is labelled Style; Bright is shown as "4 on floor"). Every act's and every saved project's
+  value is therefore already its Style, with no migration; the Kit comes from the Style (`STYLE_KIT`, exactly the spec's
+  map). A story-level Kit choice, independent of the Style, would need a new stored parameter and a project-format
+  migration: left for later if wanted.
+- **Groove**: its own Kit (`en_gset(EN_GL_DRUMS, 12, kit)`, the Drums lane's third knob), saved with the groove (format
+  4). An older save maps its old kit value the spec's way (Boom bap: Dusty). The first Groove: Dusty.
+- **Kept**: the patterns, the feel and the GM notes. Checked: each of the 7 Styles' drum MIDI (note, velocity, sample
+  time) for 40 s, before and after: identical. (Toms keep their GM note from the Style's choice of drum, before the kit's
+  tuning.) Groove's keys 9 and 10 now send their sound's GM note (a clap 39, a cowbell 56...) instead of the agogo's.
+- **Levels**: each kit's beat as loud as its old one within about a dB (Soft and Live gains raised to stay so).
+- **CPU / RAM**: the same voices; host render time unchanged. The tables are const (flash); RAM +~40 bytes.
+
+### Acceptance (host, `sh music/tools/check.sh`, numpy `kitmatrix.py`): PASS
+Every pair of kits differs by 4 dB+ on at least two of kick / snare / closed hat; toms and percussion differ in every pair.
+Tightest: Soft / Jazz kick 1.8 (snare 8.0, hat 9.0), Live / Dusty hat 1.4 (kick 4.8, snare 8.9), Soft / Live kick 3.0.
+The clean kits' kicks stay fairly close on this measure (one drum's low end lands in the lowest bands); Zach's ears decide.
+
+### Notes for the music Claude
+- `measure.py` needs librosa, which the firmware Claude's machine can't install; `kitmatrix.py` is the same measure in
+  numpy and also covers shaker, ride, toms and both percussion keys. `storybox_check.c` now records the five kits through
+  Groove's own Kit.
+- Changed in stories by design: Highlife's acts play the Live kit (as spec'd); Backbeat's dust is lighter (Live); Bright's
+  acts (4 on floor) play Dance, clean and punchier; Brushes' and Lounge's ride rings longer (Jazz); Soft's hats are darker.

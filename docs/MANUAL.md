@@ -139,7 +139,7 @@ The four knobs, page by page:
 | Pad | Level | Swell | Sound | Bright |
 | Melody | Level | Density | Sound | Octave |
 | Bass | Level | Fifth | Sound | Glide |
-| Drums | Level | Density | Kit | Swing |
+| Drums | Level | Density | Style | Swing |
 | Lead | Level | Glide | Sound | Octave |
 | Setup | Root | Tempo | Sleep | Fade |
 | System | Tune | Lights | MIDI out | (free) |
@@ -431,7 +431,7 @@ Drums, and Lead (0.10.11: the story's lead instruments (0.10.14: Flute, Guitar, 
 | PRESETS | (0.10.18) Quantize: Off, Light, Tight (0.10.19: the picked lane's own; saved with the groove) |
 | ALGORITHM | (0.10.17) Tempo (again) |
 | (the header) | (0.10.6) A small number at the top right: how hard the FM-1 is working (red past 85%) |
-| KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit) |
+| KNOB 1-4 | The picked lane's (0.10.3): Level, Length (Auto, or 1 .. 64 beats: longer repeats the loop, shorter plays its start), Sound, and a fourth: Pad Bright, Keys Tone, Bass Glide, Drums Swing (Drums' Sound is its Kit: Soft, Live, Jazz, Dance, Dusty, 0.10.22) |
 | FX's third page | (0.10.14) Tempo, Quantize (Off, Light: halfway to the sixteenth, at first; Tight; with a Length set, a step tighter), Reverb, Echo: the whole groove's |
 | SEL held | The keys are StoryBox's mutes: F#4 Pad, G#4 Keys, A#4 Bass, C#5 Drums, D#5 Lead (0.10.11). Out and in land on the next bar. The mute keys light: a lane heard bright, out dim, waiting for the bar blinking (the keys otherwise lit softly in Groove) |
 | HOME | (0.10.17: the lanes, every one drawn alike; no key map). Notes are drawn high or low by pitch, long by how long they're held |
@@ -632,6 +632,24 @@ F4 **Warehouse** (Lighthouse's place): acid house in A minor at 120, four on the
 minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebeck's place): lo-fi hip hop in F minor
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
+
+### Kits and Styles (0.10.22)
+
+The Drums page's third knob is now **Style**: how the drums play (the patterns, the feel, which percussion they call):
+Soft, Backbeat, Brushes, Lounge, 4 on floor (once Bright), Highlife, Boom bap. Each Style brings its **Kit**, the drums'
+sounds, and the five kits now really sound different:
+
+| Kit | Sounds | The Styles that use it |
+|---|---|---|
+| Soft | a felted kick, a soft snare, dark quiet hats, low soft toms, a wood block; clean | Soft |
+| Live | a played kit in a room: a tight beater, a bright snare, ringing toms, a rim and a tambourine; a little dust | Backbeat, Highlife |
+| Jazz | a small kick, brushes (Lounge's cross-stick), the ride leading, high toms, the ride's bell | Brushes, Lounge |
+| Dance | a 909's long kick, a clap over the snare, bright crisp hats, synthetic toms, a clap and a cowbell; punchy | 4 on floor |
+| Dusty | an SP-1200's boom bap: a big driven kick, a fat crack with a clap, crunched hats, a snap and a rimshot | Boom bap |
+
+Every act keeps its patterns and feel exactly as they were. In Groove, the Drums lane's third knob is **Kit**, Groove's
+own (a story's Style doesn't reach it), and its last two keys play the kit's two percussion sounds. A groove saved
+before keeps the kit it had (Boom bap's is Dusty).
 
 ### The drums (0.8.18)
 

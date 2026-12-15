@@ -57,7 +57,7 @@ static const char *FAM[] = {"lead", "melody", "synth", "pad", "bass", "kit"};
 static const char *SYNTH[] = {"", "Square", "PWM", "Whine", "Clav", "DX EP", "Wurli", "Brass", "Reese", "Choir"};
 static const char *PADS[] = {"Rhodes", "Voices", "Strings", "Organ", "Horns"};
 static const char *BASSES[] = {"Round", "Upright", "Synth", "Sub", "Acid", "Thump"};
-static const char *KITS[] = {"Soft", "Backbeat", "Brushes", "Lounge", "Bright", "Highlife", "Boom bap"};
+/* (0.10.22, brief 001) the five kits, Groove choosing its own: EN_KIT_NAME */
 
 static void clip(const char *dir, int idx, int fam, int v, const char *name, int wet)
 {
@@ -82,7 +82,7 @@ static void clip(const char *dir, int idx, int fam, int v, const char *name, int
         if (fam == F_SYNTH) en_gset(EN_GL_KEYS, 0, v);
         if (fam == F_PAD) en_set(P_PADTONE, v);
         if (fam == F_BASS) en_set(P_BSOUND, v);
-        if (fam == F_KIT) en_set(P_KIT, v);
+        if (fam == F_KIT) en_gset(EN_GL_DRUMS, 12, v);
         run(0.2f);
         if (fam == F_LEAD || fam == F_MEL || fam == F_SYNTH) {
             static const int ph[] = {62, 65, 69, 72, 70, 69, 67, 65, 64, 65, 62};
@@ -135,7 +135,7 @@ int main(int argc, char **argv)
         for (i = 0; i < EN_NMEL; i++) clip(d[w], idx++, F_MEL, i, EN_MEL_NAME[i], w);
         for (i = 0; i < 5; i++) clip(d[w], idx++, F_PAD, i, PADS[i], w);
         for (i = 0; i < 6; i++) clip(d[w], idx++, F_BASS, i, BASSES[i], w);
-        for (i = 0; i < 7; i++) clip(d[w], idx++, F_KIT, i, KITS[i], w);
+        for (i = 0; i < EN_NKIT; i++) clip(d[w], idx++, F_KIT, i, EN_KIT_NAME[i], w);
         for (i = 1; i < 10; i++) clip(d[w], idx++, F_SYNTH, i, SYNTH[i], w);
     }
     return 0;

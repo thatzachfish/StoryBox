@@ -45,7 +45,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
        K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ,
-       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ };   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
+       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT };   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
 #define NGLENS 13                              /* (0.10) Groove's lengths: Auto, then beats */
 static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
@@ -67,7 +67,7 @@ static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row 
     {P_OSLEVEL, P_OSSPACE, P_OSECHO, P_OSTONE},   /* (0.8) the one-shots, all together, the story's */
     {K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW},        /* (0.8.25) the Visualizer: Gravity, Tide, Sky, Glow */
     {K_CC1, K_CC2, K_CC3, K_CC4},                /* (0.9) the Controller: four knobs for Loopy Pro (or anything) */
-    {P_PULSE, K_GLEN, P_KIT, P_SWING},           /* (0.10) Groove, the Drums lane: Level, Length, Kit, Swing */
+    {P_PULSE, K_GLEN, K_GKIT, P_SWING},          /* (0.10) Groove, the Drums lane: Level, Length, Kit, Swing */
     {K_NONE, K_NONE, K_NONE, K_NONE},            /* (0.10) the modes */
     {P_RVMIX, P_HVSHIM, P_HVWIDTH, K_NONE},      /* (0.10.14) Filter: Depth, Res, Time */
     {P_STMIX, P_STLEN, P_STRATE, P_STPITCH},     /* (0.10.15) Shuffle's own: Amount, Size, Vary, Reverse */
@@ -83,7 +83,7 @@ static const char *KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Swell", "Sound", "Bright"},
     {"Level", "Density", "Sound", "Octave"},
     {"Level", "Fifth", "Sound", "Glide"},
-    {"Level", "Density", "Kit", "Swing"},
+    {"Level", "Density", "Style", "Swing"},
     {"Level", "Glide", "Sound", "Octave"},
     {"Root", "Tempo", "Sleep", "Fade"},
     {"Tune", "Lights", "MIDI out", ""},
@@ -152,6 +152,7 @@ static struct {
                                                   * for (slot + 1); a key used while held (HOME's tap then no toggle) */
     uint8_t gsaved;                    /* the slots holding a groove (bit per slot) */
     uint8_t gq[EN_GL];                 /* (0.10.19) each lane's Quantize: 0 Off, 1 Light, 2 Tight */
+    uint8_t gkit;                      /* (0.10.22) Groove's drum kit (EN_KIT_NAME): its own, not a story's */
     uint8_t gfx[EN_GL][4];             /* (0.10.15) each lane's Echo, Space, Grit, Wobble */
     int8_t gdj;                        /* PRESETS's DJ filter: -50 low-pass .. 50 high-pass */
     uint8_t gpump;                     /* ALGORITHM's Pump */
@@ -1059,6 +1060,8 @@ static int knob_get(int k)
             return g_snd_idx(l);
         if (k == K_GQ)
             return ui.gq[l];
+        if (k == K_GKIT)
+            return ui.gkit;
         if (k == K_GPUMP)
             return ui.gpump;
         if (k == K_GDJ)
@@ -1084,7 +1087,7 @@ static void knob_range(int k, int *lo, int *hi)
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
               k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 :
               k == K_GSND ? g_pal_n(ui.glane) - 1 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
-              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : k == K_GQ ? 2 : (k >= K_FECHO && k <= K_FWOB) || k == K_GPUMP || k == K_GDJ ? 100 : 0;
+              k == K_LSHAPE ? 4 : k == K_LTGT ? 3 : k == K_GQ ? 2 : k == K_GKIT ? EN_NKIT - 1 : (k >= K_FECHO && k <= K_FWOB) || k == K_GPUMP || k == K_GDJ ? 100 : 0;
     }
 }
 static const char *knob_name(int k)
@@ -1093,7 +1096,7 @@ static const char *knob_name(int k)
         return en_param_info(k)->name;
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
-           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
+           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GKIT ? "Kit" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
            k == K_LRATE ? "Speed" : k == K_LAMT ? "Amount" : k == K_LSHAPE ? "Shape" : k == K_LTGT ? "Moves" : k == K_GQ ? "Quantize" : k == K_FECHO ? "Echo" : k == K_FSPACE ? "Space" :
            k == K_FGRIT ? "Grit" : k == K_FWOB ? "Wobble" : k == K_GPUMP ? "Pump" : k == K_GDJ ? "Filter" : "";
 }
@@ -1122,6 +1125,8 @@ static void knob_text(int k, char *b)
         b[j] = 0;
     } else if (k >= K_CC1 && k <= K_CC6) {
         itoa_u((uint32_t)v, b);
+    } else if (k == K_GKIT) {                    /* (0.10.22) */
+        cpy(b, EN_KIT_NAME[(unsigned)v < EN_NKIT ? v : 0]);
     } else if (k == K_GSND) {                    /* (0.10.6) its own sound by name, or a synth */
         int n;
         const uint8_t *pl = g_pal(ui.glane, &n);
@@ -1300,6 +1305,12 @@ static void knob_set(int k, int v)
         v = v < 0 ? 0 : v > 2 ? 2 : v;
         ui.gq[ui.glane] = (uint8_t)v;
         en_gquant_lane(ui.glane, v);
+        return;
+    }
+    if (k == K_GKIT) {                           /* (0.10.22) the Drums lane's kit */
+        v = v < 0 ? 0 : v > EN_NKIT - 1 ? EN_NKIT - 1 : v;
+        ui.gkit = (uint8_t)v;
+        en_gset(EN_GL_DRUMS, 12, v);
         return;
     }
     if (k >= K_GSND && k <= K_LTGT) {            /* (0.10.6) Groove's sound and LFO knobs */
@@ -1647,7 +1658,7 @@ static void g_knobs(void)                       /* (0.10.3) the picked lane's kn
                                                   * (0.10.6) FX: its LFO's: Speed, Amount, Shape, Moves */
 {
     static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, K_GSND, P_BRIGHT}, {P_BELLS, K_GLEN, K_GSND, P_BTONE},
-                                         {P_BASS, K_GLEN, K_GSND, P_GLIDE}, {P_PULSE, K_GLEN, P_KIT, P_SWING},
+                                         {P_BASS, K_GLEN, K_GSND, P_GLIDE}, {P_PULSE, K_GLEN, K_GKIT, P_SWING},
                                          {P_LLEVEL, K_GLEN, K_GSND, P_LTONE}};
     static const uint8_t KL[4] = {K_FECHO, K_FSPACE, K_FGRIT, K_FWOB}, KG[4] = {K_GPUMP, K_GDJ, P_REVERB, P_ECHO};   /* (0.10.15:
                                                   * the LFO's page now the lane's effects) */
@@ -1764,7 +1775,7 @@ static int g_save(int slot)
         static uint8_t gen_n;
         gen = ++gen_n ? gen_n : ++gen_n;
     }
-    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '3';   /* (0.10.19: 3, each lane's Quantize) */
+    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '4';   /* (0.10.19: 3, each lane's Quantize; 0.10.22: 4, the Kit) */
      /* (0.10.15: 2, the lanes' effects, the DJ knob, Pump) */
     b[6] = gen;
     b[7] = (uint8_t)P_NPARAMS;
@@ -1780,6 +1791,7 @@ static int g_save(int slot)
     b[k++] = ui.gpump;
     for (l = 0; l < EN_GL; l++)
         b[k++] = ui.gq[l];
+    b[k++] = ui.gkit;
     n = en_g_export(b + k, (int)cap - 4096 - k);
     k += n;
     b[4] = (uint8_t)k, b[5] = (uint8_t)(k >> 8);
@@ -1805,7 +1817,7 @@ static int g_load(int slot)
     uint32_t cap;
     uint8_t *b = en_scratch(&cap);
     int n = plat_store_load(OBJ_G0 + 2 * slot, b, PLAT_STORE_MAX), total, k = G_HDR, l, p, np, r = -1, v2;
-    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] < '1' || b[3] > '3'))
+    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] < '1' || b[3] > '4'))
         goto out;
     v2 = b[3] >= '2';
     total = b[4] | b[5] << 8;
@@ -1857,6 +1869,11 @@ static int g_load(int slot)
     }
     for (l = 0; l < EN_GL; l++)
         en_gquant_lane(l, ui.gq[l]);
+    if (b[3] >= '4')                             /* (0.10.22) its Kit; an older save's from its kit (Boom bap: Dusty) */
+        ui.gkit = b[k] < EN_NKIT ? b[k] : 0, k++;
+    else
+        ui.gkit = (uint8_t)en_style_kit(g_own[P_KIT]);
+    en_gset(EN_GL_DRUMS, 12, ui.gkit);
     en_gset(0, 6, ui.gdj + 50);
     en_gset(0, 7, ui.gpump);
     r = en_g_import(b + k, total - k);
@@ -1904,6 +1921,7 @@ static void g_enter(void)
         once = 1;
         for (i = 0; i < EN_GL; i++)
             ui.gq[i] = 1;                        /* (quantize: Light at first) */
+        ui.gkit = 4;                             /* (0.10.22: Dusty, as Boom bap was) */
     }
     if (ui.lead)
         for (i = 0; i < NKEYS; i++)
@@ -1936,6 +1954,7 @@ static void g_enter(void)
     ui.g_last = -1;
     for (i = 0; i < EN_GL; i++)
         en_gquant_lane(i, ui.gq[i]);
+    en_gset(EN_GL_DRUMS, 12, ui.gkit);
     en_groove(1);
     ui.key_held |= ui.keys;
     set_view(V_GROOVE);
