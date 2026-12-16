@@ -8,6 +8,7 @@ on the host and checks the acceptance tests; Zach's ears decide.
 |---|---|---|
 | 001 | [Kits are sounds, Styles are patterns](briefs/001-kits-and-styles.md) | built in 0.10.22 (test page): host acceptance passes; waiting on Zach's ears |
 | 002 | [Presence pass: muffled and quiet across the board](briefs/002-presence-pass.md) | proposed, approved by Zach to start |
+| 003 | [Sound fixes: Koto presses, sharps in themes, plucked themes, Pad Bright and Bass Fifth](briefs/003-sound-fixes.md) | proposed, approved by Zach to start |
 
 Coming (from the consolidation plan, after 001-002): one shared instrument library (each instrument built once, any role);
 rebuilt strings (one bowed model), kalimba, Round bass, 808 (Sub + Thump), horn section; retire duplicates.
@@ -20,6 +21,11 @@ Without librosa the table is skipped; `kitmatrix.py` (numpy only, the same measu
 still prints the matrix and brief 001's pass / fail.
 
 ## Zach's requests for the music Claude (2026-12-15)
+
+The music Claude's order, agreed with Zach: the sound fixes first (002, 003, then a bass pass), then nature sounds (Sleep's
+ocean waits on them), then punch-in effects, one-shots and Groove's effects. Requests 3 (Fifth) and 7 (Bright) are in 003.
+Thanks for the MIDI files: `dream.mid` is the Dream chord theme Zach asked about.
+
 
 Asked for in his design review and in chat with the firmware Claude. Each wants a brief from you; the firmware Claude builds.
 His own words are in [refs/design-review-2026-12-15.md](refs/design-review-2026-12-15.md).
