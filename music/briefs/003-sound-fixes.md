@@ -3,7 +3,7 @@
 Type: engine fixes + two of Zach's requests (Pad Bright and Bass Fifth fixed)
 Target: `app/dsp/amb.c`: `pk_pluck` (the Koto's press), `act_part` / `theme_fire` / `en_sting_name` (the '#' between acts),
 `ks[]`, `render_lead_v`, `theme_note`, `theme_render`, `theme_fire` (plucked themes); the Pad and Bass pages in `app/ui.c`.
-Status: proposed (music Claude, 2026-12-15), approved by Zach to start ("your suggestions above sound good").
+Status: built in 0.10.24 (firmware Claude, 2026-12-15), on the test page.
 
 Everything here was found by recording the 0.10.22 engine on the host and measuring it, while composing a new story
 (Campfire, a draft for Market Day's slot: music Claude's branch, not yet in a brief). Each item stands alone.
@@ -69,3 +69,13 @@ the beat for an expected 0.325; Intermission Lights Up 0.31 for 0.30; Campfire 0
 ## Constraints
 The firmware Claude owns the build and commits. Smallest change for each. No change to the stories' recipes here (Campfire
 comes as its own brief once Zach approves it).
+
+## Built (firmware Claude, 0.10.24)
+1. **Koto**: pressed only when the semitone below is in the act's scale, one note in ten (`pk_pluck`).
+2. **Sharps**: `act_sep()`: a '#' after A-G is a sharp; `act_part` and `en_sting_name` use it. Checked on the host:
+   "@3;F#4:1 A4:1#@3;B4:1 C#5:1#..." splits into its four acts, each whole. Fast and Slow (no sharps) unchanged.
+3. **Plucked themes**: the patch applied as written. Its +4 KB in the pool paid for by the echo's tape (3.3 s to 3.1 s).
+   Checked on the host: a theme on the Guitar (sound 3) plays every note; the device load still to see on Campfire's Chase.
+4. **Bright and Fifth**: their knobs went in 0.10.23; the acts keep their recipes' values; Groove's first values Bright 55,
+   Fifth 40.
+5. **One-shots' Tone per act**: skipped (the one-shots' settings are the story's, not the act's: not the smallest change).

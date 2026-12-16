@@ -633,6 +633,15 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Brighter, and level (0.10.24)
+
+Everything is brighter and clearer (the music Claude's Presence pass): the pad opens up (a Rhodes with its bark, strings
+without the blanket), the melody instruments ring with their upper overtones, the leads a little brighter. Calm and
+sleep acts stay darker than the lively ones, as written. The instruments in each role are as loud as each other now
+(the quiet Kalimba lead, Marimba and Thump bass up; the Koto down), and the bass a little louder overall. Also: the
+Koto presses a note up into pitch only where the scale has that step, one note in ten; a story's tune can play on the
+Guitar lead; a sharp (F#, C#) in a tune no longer silences the next acts; the echo's longest is 3.1 s.
+
 ### The design review (0.10.23): fewer pages, clearer names
 
 From Zach's review of every screen. 13 pages now, SELECT's order: **Story** (Tempo, Motion, Tension, Wander),

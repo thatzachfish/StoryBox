@@ -5,6 +5,7 @@
    Every melodic clip: a phrase in D dorian at 90 BPM, then a held C4 (C2 for basses) starting at HOLD_AT seconds.
    Kits: two bars of boom bap (kick, snare, hats), then each of the 11 drum sounds once.
    Prints a manifest line per clip: file, family, name, hold time. */
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
@@ -69,6 +70,7 @@ static void clip(const char *dir, int idx, int fam, int v, const char *name, int
     snprintf(path, sizeof path, "%s/%02d_%s_%s.wav", dir, idx, FAM[fam], nm);
     fo = fopen(path, "wb"); frames = 0; hdr(fo, 0);
     en_init();
+    if (getenv("SB_PRESENCE")) en_presence(atoi(getenv("SB_PRESENCE")));   /* (brief 002: 0 Warm, 1 Natural, 2 Present) */
     en_set(P_TEMPO, 90); en_set(P_ROOT, 2); en_set(P_ECHO, 0); en_set(P_MECHO, 0);
     en_set(P_REVERB, wet ? 40 : 0);
     en_set(P_LGLIDE, 0); en_set(P_GLIDE, 0);

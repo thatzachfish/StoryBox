@@ -7,8 +7,8 @@ on the host and checks the acceptance tests; Zach's ears decide.
 | # | Brief | Status |
 |---|---|---|
 | 001 | [Kits are sounds, Styles are patterns](briefs/001-kits-and-styles.md) | built in 0.10.22 (test page): host acceptance passes; waiting on Zach's ears |
-| 002 | [Presence pass: muffled and quiet across the board](briefs/002-presence-pass.md) | proposed, approved by Zach to start |
-| 003 | [Sound fixes: Koto presses, sharps in themes, plucked themes, Pad Bright and Bass Fifth](briefs/003-sound-fixes.md) | proposed, approved by Zach to start |
+| 002 | [Presence pass: muffled and quiet across the board](briefs/002-presence-pass.md) | built in 0.10.24 (test page), Natural, no knob; waiting on Zach's ears |
+| 003 | [Sound fixes: Koto presses, sharps in themes, plucked themes, Pad Bright and Bass Fifth](briefs/003-sound-fixes.md) | built in 0.10.24 (test page); item 5 skipped |
 
 Coming (from the consolidation plan, after 001-002): one shared instrument library (each instrument built once, any role);
 rebuilt strings (one bowed model), kalimba, Round bass, 808 (Sub + Thump), horn section; retire duplicates.

@@ -1761,7 +1761,8 @@ static void g_params_in(void)
         static const int16_t OWN[][2] = {
             {P_TEMPO, 90}, {P_ROOT, 0}, {P_MODE, 0}, {P_TENSION, 0}, {P_MOTION, 0}, {P_SURF, 0}, {P_ENERGY, 50},
             {P_PAD, 55}, {P_BELLS, 60}, {P_BASS, 70}, {P_PULSE, 75},
-            {P_PADTONE, 0}, {P_BRIGHT, 45}, {P_MSOUND, 0}, {P_BTONE, 50}, {P_BOCT, 0},
+            {P_PADTONE, 0}, {P_BRIGHT, 55}, {P_FIFTH, 40},   /* (0.10.24, brief 003: Bright and Fifth fixed, no knob) */
+            {P_MSOUND, 0}, {P_BTONE, 50}, {P_BOCT, 0},
             {P_BSOUND, 3}, {P_GLIDE, 0}, {P_KIT, 6}, {P_SWING, 0}, {P_HATS, 50},
             {P_ECHO, 20}, {P_ETIME, 3}, {P_REVERB, 35}, {P_SIZE, 50}, {P_SWELL, 30},
             {P_SHIMMER, 0}, {P_MECHO, 30}, {P_DRIVE, 0}, {P_CRUSH, 0}, {P_METER, 0}, {P_GROOVE, 0},

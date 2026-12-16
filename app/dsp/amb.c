@@ -311,6 +311,7 @@ int en_sting_len(int piece, int k)
     return (unsigned)piece < EN_NPIECES && (unsigned)k < EN_NSTING ? sting_n[piece / EN_NACT][k] : 0;
 }
 static const char *act_part(const char *t, int a);
+static int act_sep(const char *t0, const char *u);
 const char *en_sting_name(int piece, int k)     /* ("a#b#c#d": one per act) */
 {
     static char nm[2][16];
@@ -321,7 +322,7 @@ const char *en_sting_name(int piece, int k)     /* ("a#b#c#d": one per act) */
         return "Sting";
     n = act_part(n, piece % EN_NACT);
     w ^= 1;
-    while (n[i] && n[i] != '#' && i < 15) {
+    while (n[i] && !act_sep(n, n + i) && i < 15) {
         nm[w][i] = n[i];
         i++;
     }
@@ -692,6 +693,25 @@ static float g_semi[EN_GL];                          /* (0.10.6) Groove: each la
 static uint8_t gsyn_w[EN_GL];
 static float g_pump_env;                         /* (0.10.15) Pump's envelope: 1 at a kick, falling */
 static float g_pump0, g_pump1;                   /* its duck at the chunk's start and end */
+/* (0.10.24, music brief 002) Presence: every voice's tone shifted up by a fixed amount, so the calm acts stay darker
+ * than the lively ones, as written. 0 Warm (the sound before: every change below off, the render the same to the bit),
+ * 1 Natural (+1.3 octaves: StoryBox's own, no knob), 2 Present (+2) */
+static int pres = 1;
+static float pres_oct = 1.3f, pres_m = 2.4623f;   /* (octaves, and 2 to that) */
+void en_presence(int p)
+{
+    static const float O[3] = {0.0f, 1.3f, 2.0f};
+    pres = p < 0 ? 0 : p > 2 ? 2 : p;
+    pres_oct = O[pres];
+    pres_m = fm_exp2f(pres_oct);
+}
+/* (brief 002) the level match, with Presence on: each sound as loud as the others in its role (the instrument check's
+ * loudness, within 1.5 dB); with Presence off, all 1 (the sound before) */
+static const float LEAD_FIX[8] = {2.5f, 1.35f, 1.35f, 1.0f, 1.0f, 0.78f, 0.95f, 1.0f};   /* Kalimba Bell Flute Guitar Rhodes Violin Cello Slide */
+static const float MEL_FIX[8] = {1.1f, 1.5f, 1.95f, 1.4f, 1.45f, 1.3f, 1.0f, 0.78f};    /* Bells Kalimba Marimba Vibes Guitar Glass Felt Koto */
+static const float PAD_FIX[4] = {1.0f, 1.4f, 0.68f, 1.0f};                               /* Rhodes Voices Strings Organ */
+static const float SYN_FIX[10] = {1.0f, 0.85f, 1.0f, 1.25f, 1.0f, 0.8f, 0.92f, 0.92f, 1.0f, 0.75f};   /* (-, Square ..
+                                                  * Choir) */
 static int8_t g_dj;                              /* (0.10.15) PRESETS's DJ filter: -50 low-pass .. 0 off .. 50 high-pass */
 static volatile int8_t s_dj;                     /* (0.10.23) the story's (its PRESETS), the same */
 void en_story_dj(int v) { s_dj = (int8_t)(v < -50 ? -50 : v > 50 ? 50 : v); }
@@ -722,7 +742,8 @@ static void ans_stop(void);
 static void ans_beat(void);
 static float ans_amt;                            /* the answer: 0 off .. 1 free (StoryBox 0.6) */
 #define NLEAD 3
-#define KS_N 1024                               /* the guitar's string: up to 1024 samples (down to 43 Hz) */
+#define KS_N 1024
+#define TH_PARTS_KS 2                            /* (= TH_PARTS: a theme's parts, each its own string) */                               /* the guitar's string: up to 1024 samples (down to 43 Hz) */
 typedef struct {
     float cph, cph2, mph, mph2, inc, inc_t, amp, amp2, att, idx, idx2, rel;   /* 2: the twin, or the piano's tine */
     float blp, bhp, chiff, vt;                  /* the flute's breath filter, its chiff, the time since the note began (s) */
@@ -824,6 +845,7 @@ typedef struct {
     uint8_t voices;                             /* this breath's colour: 0 Rhodes, 1 Voices */
     uint8_t gn;                                 /* (0.10.5) Groove's Pad lane: the note this voice holds (+1), 0 free */
     float gg;                                   /* and its gate: hf follows it */
+    float tk, tph;                              /* (0.10.24, Presence) the Rhodes' tink: its level, its phase */
     uint32_t gage;                              /* when it was struck (the oldest is taken when all four are held) */
 } pad_t;
 static pad_t pad[EN_NPAD];
@@ -1556,6 +1578,8 @@ static void modes_strike(bell_t *v, float f0, float vel, float t60, int l)
                                                   * modes quieter */
         v->ma[k] = a * hi * vel * (v->mel == MEL_BELLS ? 1.0f / (1.0f + 0.3f * tone * tone) : 1.0f);   /* (the clang
                                                   * no louder) */
+        if (pres && m->ratio > 1.0f)             /* (Presence) the upper modes louder: a tilt, ratio^(0.95 x octaves) */
+            v->ma[k] *= fm_powf(m->ratio, 0.95f * pres_oct);
         v->mt60[k] = t60 * m->t60;
     }
     v->nz = INST[v->mel].nz * vel * (v->mel == MEL_BELLS ? 0.3f + 0.7f * tone : 1.0f);
@@ -1941,11 +1965,16 @@ static void sting_mark(void)                    /* the voice just struck (the lo
 }
 static int sting_pend = -1;                     /* a sting waiting for the beat: story * EN_NSTING + which */
 static int sting_act;                           /* (0.7: its act, for a theme with one per act) */
+/* (0.10.24, music brief 003) '#' between acts, or a sharp: a sharp when it follows a note's letter (F#4, C#5) */
+static int act_sep(const char *t0, const char *u)
+{
+    return *u == '#' && !(u > t0 && u[-1] >= 'A' && u[-1] <= 'G');
+}
 static const char *act_part(const char *t, int a)   /* "x#y#z": the act's part (the first when it has none) */
 {
     const char *u = t;
     for (; a > 0 && u && *u; u++)
-        if (*u == '#' && --a == 0)
+        if (act_sep(t, u) && --a == 0)
             return u + 1;
     return t;
 }
@@ -2255,9 +2284,9 @@ static void plate_init(void)
  * (the repeats fall in changing patterns, left and right), and now and then the second head slides to
  * another part of the loop, as a head moved by hand (the repeats bend a little in pitch on the way).
  * The Echoplex has a second tap, for the right. */
-#define TAPE_N 36800                             /* 3.3 s at 11.025 kHz (StoryBox: from 5.6 s, room for the punch-ins;
+#define TAPE_N 34700                             /* 3.1 s at 11.025 kHz (StoryBox: from 5.6 s, room for the punch-ins;
                                                   * 0.10: from 4 s, room for Groove's loops; 0.10.21: from 3.6 s, room
-                                                  * for the second core) */
+                                                  * for the second core; 0.10.24: from 3.3 s, the themes' strings) */
 #define TAPE_SR 11025.0f
 static int16_t tape[TAPE_N] EN_POOL;
 static int tape_w, tape_ph;
@@ -2671,6 +2700,8 @@ static void g_pad_on(int note, float vel)
         v->gn = (uint8_t)(note + 1);
         v->gg = 0.55f + 0.45f * vel;
         v->gage = ++g_pad_clock;
+        v->tk = pres && !v->voices ? 0.06f * pres_oct * vel : 0.0f;   /* (0.10.24) the tink, struck */
+        v->tph = 0.0f;
         if (v->hf < 0.02f)
             v->amp = 0.0f;
         en_chord[k] = (uint8_t)note;
@@ -3378,7 +3409,8 @@ static float plp[4];
 
 static void pad_bus(uint32_t n)
 {
-    const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm), 300.0f, 9000.0f);
+    const float fc = pres ? fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm) * pres_m, 300.0f, 16000.0f)   /* (Presence) */
+                          : fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm), 300.0f, 9000.0f);
     const float c = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR));
     uint32_t j;
     for (j = 0; j < n; j++) {
@@ -3580,6 +3612,10 @@ static void render_pad(uint32_t n)
         pad_bed_g = bed;
     }
     const float g = pad_vol * 0.5f * mg[0] * pad_bed_g;
+    /* (Presence) the strings: one 12 dB low-pass following Bright (~4 kHz at Natural, Bright 40), not two darker ones */
+    const float sfc = fm_clampf(4000.0f * fm_exp2f((bright - 40.0f) * 0.025f) * pres_m * (1.0f / 2.4623f), 800.0f, 15000.0f),
+                scs = 1.0f - fm_expf(-FM_TWO_PI * sfc * (1.0f / EN_SR)), pk = pres_oct * (1.0f / 1.3f),
+                tkd = fm_expf(-6.9f / (0.03f * EN_SR));
     pad_gain += (pad_gate - pad_gain) * fm_minf((float)n / ((en_g_on ? (pad_gate > 0.0f ? 0.04f : 0.35f) : pad_gate > 0.0f ? 2.0f : 5.0f) * EN_SR), 1.0f);
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
@@ -3592,8 +3628,8 @@ static void render_pad(uint32_t n)
             continue;
         }
         pn = fm_clampf(v->pan + 0.35f * motion * mod[(i + 3) % NMOD_PAD].v, -1.0f, 1.0f);
-        gl = fm_cosf((pn + 1.0f) * (FM_PI / 4.0f)) * g;
-        gr = fm_sinf((pn + 1.0f) * (FM_PI / 4.0f)) * g;
+        gl = fm_cosf((pn + 1.0f) * (FM_PI / 4.0f)) * g * (pres ? PAD_FIX[v->voices & 3] : 1.0f);   /* (brief 002) */
+        gr = fm_sinf((pn + 1.0f) * (FM_PI / 4.0f)) * g * (pres ? PAD_FIX[v->voices & 3] : 1.0f);
         for (j = 0; j < n; j++) {
             float x, v1, v2, v3, b1, l1, b2;
             if (!(j & 31u)) {
@@ -3603,10 +3639,19 @@ static void render_pad(uint32_t n)
                 tgt = br * (en_g_on ? 1.0f : v->peak) * pad_gain * v->hf;
                 /* the Rhodes blooms: more overtones as the breath swells (index in turns) */
                 idx = (0.04f + 0.1f * bright * 0.01f + 0.1f * br) * (1.0f + 0.4f * arcm);
+                if (pres)                        /* (Presence) the bark: harder struck and brighter, up to ~0.8 */
+                    idx += pk * 1.15f * (0.25f + 0.75f * (en_g_on ? v->gg : v->peak)) * (0.3f + 0.7f * bright * 0.01f);
             }
             if (!v->voices) {                    /* FM, the modulator at the carrier's pitch: a Rhodes */
                 float m = sine(p0) * idx;
                 x = (sine(p0 + m + 1.0f) + 0.12f * sine(2.0f * p0)) * 1.2f;   /* one carrier: no beating */
+                if (v->tk > 1e-4f) {             /* (Presence, Groove: the tine's tink, ~30 ms) */
+                    x += sine(v->tph) * v->tk;
+                    v->tph += fm_clampf(v->inc[0] * 14.0f, 2000.0f / EN_SR, 5000.0f / EN_SR);
+                    if (v->tph >= 1.0f)
+                        v->tph -= 1.0f;
+                    v->tk *= tkd;
+                }
                 p0 += v->inc[0];
                 if (p0 >= 1.0f)
                     p0 -= 1.0f;
@@ -3620,8 +3665,8 @@ static void render_pad(uint32_t n)
                                                   * Bright: the pad bus's chorus makes the section) or an organ */
                 if (v->voices == 2) {
                     x = blep_saw(p0, v->inc[0]) + blep_saw(p1, v->inc[0] * 1.0045f);
-                    s0 += (x - s0) * (0.05f + 0.0014f * bright);
-                    s1 += (s0 - s1) * (0.08f + 0.0014f * bright);
+                    s0 += (x - s0) * (pres ? scs : 0.05f + 0.0014f * bright);
+                    s1 += (s0 - s1) * (pres ? scs : 0.08f + 0.0014f * bright);
                     x = s1 * 1.5f;
                     p1 += v->inc[0] * 1.0045f;
                     if (p1 >= 1.0f)
@@ -3790,7 +3835,9 @@ static void render_bass(uint32_t n)
         render_acid(n);
         return;
     }
-    const float g = bass_vol * 0.42f * mg[2], tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
+    const float g = bass_vol * 0.42f * mg[2] * (pres ? (par[P_BSOUND] == 5 ? 3.4f : 1.2f) : 1.0f),   /* (brief 002: Thump
+                                                  * up to the rest; the bass +1.5 dB) */
+                tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
                 rate = en_g_on ? (tgt > 0.0f ? 1.0f / (0.004f * EN_SR) : 1.0f / (0.06f * EN_SR))   /* (0.10.3) Groove: played */
                                : tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
     float ph = bass.ph, amp = bass.amp, inc;
@@ -3903,8 +3950,12 @@ static void pk_pluck(bell_t *v, float f, float vel, float t60)
     v->ks_s = 0.0f;
     v->ks_b[0] = v->ks_b[1] = v->ks_b[2] = v->ks_b[3] = 0.0f;
     pk_seed = pk_seed * 1664525u + 1013904223u;
-    v->ks_bend = koto && (pk_seed >> 24) < 77u ? 0.944f : 1.0f;   /* (three in ten of a koto's notes pressed up a
-                                                  * semitone) */
+    {   /* (0.10.24, music brief 003) a koto's note pressed up a semitone, as a player's oshide: only where the semitone
+         * below is a step of the scale (E to F, B to C in C major), and one note in ten (three in ten, from anywhere,
+         * was heard as out of tune) */
+        const int below = ((int)v->note - 1 - par[P_ROOT]) % 12;
+        v->ks_bend = koto && (pool >> ((below + 12) % 12) & 1u) && (pk_seed >> 24) < 26u ? 0.944f : 1.0f;
+    }
     v->sv = 0.0f;
 }
 static void pk_render(bell_t *v, uint32_t j0, uint32_t n, float g, float att0, float *att_io, float ar, float mecho)
@@ -3984,7 +4035,7 @@ static void render_bells(uint32_t n)
         if (MEL[v->mel].trem)
             g *= 1.0f - 0.5f * trem;
         if (!v->sting)
-            g *= MEL_GAIN[v->mel];
+            g *= MEL_GAIN[v->mel] * (pres ? MEL_FIX[v->mel & 7] : 1.0f);
         if (!v->on)
             continue;
         if (v->wait > 0) {
@@ -4000,7 +4051,7 @@ static void render_bells(uint32_t n)
             amp = v->amp;
         } else {                                 /* (0.8.17) the modes, the knock */
             float y1[NMODE], y2[NMODE], c[NMODE], r2[NMODE], nz = v->nz, nzs = v->nzs;
-            const float nzd = v->nzd, nlp = INST[v->mel].nz_lp;
+            const float nzd = v->nzd, nlp = pres ? fm_minf(INST[v->mel].nz_lp * pres_m, 0.95f) : INST[v->mel].nz_lp;   /* (Presence) */
             int k, nk = 0;
             for (k = 0; k < NMODE; k++) {
                 if (v->mc[k] != 0.0f && fm_fabsf(v->my1[k]) + fm_fabsf(v->my2[k]) < 1e-5f) {   /* (0.8.24) rung out
@@ -4565,7 +4616,8 @@ static void render_drums(uint32_t n)
 enum { LK_FM, LK_FLUTE, LK_STRING, LK_PIANO, LK_BOWED };
 static float lead_vib, lead_trem, lead_last;   /* (lead_last: the last note's pitch, for Glide) */
 static float body_s[2][3][2];                    /* the bowed body's three resonators a side: band, low */
-static int16_t ks[NLEAD][KS_N] EN_POOL;          /* the strings, as 16-bit samples (x 16384) */
+static int16_t ks[NLEAD + TH_PARTS_KS][KS_N] EN_POOL;   /* the strings: the player's lead voices, then the themes' two parts */
+static int ks_base;                              /* the row of ks[] a voice array starts at: 0 the lead, NLEAD + p a theme part */          /* the strings, as 16-bit samples (x 16384) */
 static const struct {
     uint8_t kind, legato, body;                  /* legato: one voice, gliding (with Glide); body: 1 violin, 2 cello */
     int8_t oct;
@@ -4672,8 +4724,12 @@ static void lead_note_on(int key, int vel)
     v->amp = 0.35f + 0.65f * fv;
     v->amp2 = 0.5f * fv + 0.15f;
     v->att = 0.0f;
-    v->idx = LEADS[sd].idx * (0.3f + 1.4f * lead_tone) * (0.6f + 0.6f * fv) * (1.0f / FM_TWO_PI);
-    v->idx2 = (0.4f + 1.2f * lead_tone) * fv * (1.0f / FM_TWO_PI);
+    {
+        const float lt = pres && kind != LK_BOWED ? fm_minf(lead_tone + 0.3f * pres_oct, 1.0f) : lead_tone;   /* (Presence) */
+        v->idx = LEADS[sd].idx * (0.3f + 1.4f * lt) * (0.6f + 0.6f * fv) * (1.0f / FM_TWO_PI) *
+                 (pres && kind == LK_PIANO ? 1.0f + 0.8f * pres_oct : 1.0f);
+        v->idx2 = (0.4f + 1.2f * lt) * fv * (1.0f / FM_TWO_PI);
+    }
     v->rel = 1.0f;
     if (kind == LK_STRING)
         ks_pluck(v, best, v->inc * EN_SR, fv);
@@ -5125,7 +5181,7 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
 {
     float *const Ol = cr ? c2l : mixl, *const Or = cr ? c2r : mixr, *const Ors = cr ? c2rs : rsend, *const Oes = cr ? c2es : esend;
     int i, kind = LEADS[sd].kind;
-    const float g = vol * 0.4f * LEADS[sd].gain, dt = 1.0f + LEADS[sd].detune;
+    const float g = vol * 0.4f * LEADS[sd].gain * (pres ? LEAD_FIX[sd & 7] : 1.0f), dt = 1.0f + LEADS[sd].detune;
     const int body = kind == LK_BOWED ? LEADS[sd].body : 0;
     static float bodl[BLK], bodr[BLK];
     float trem;
@@ -5185,12 +5241,12 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                     rp += (float)KS_N;
                 r0 = (int)rp;
                 fr = rp - (float)r0;
-                a = (float)ks[i][r0 & (KS_N - 1)] * (1.0f / 16384.0f);
-                b2 = (float)ks[i][(r0 + 1) & (KS_N - 1)] * (1.0f / 16384.0f);
+                a = (float)ks[ks_base + i][r0 & (KS_N - 1)] * (1.0f / 16384.0f);
+                b2 = (float)ks[ks_base + i][(r0 + 1) & (KS_N - 1)] * (1.0f / 16384.0f);
                 x = a + (b2 - a) * fr;           /* the string, a period ago (between two samples) */
                 v->kslp += (x - v->kslp) * fm_minf(0.6f + 0.35f * lead_tone + LEADS[sd].breath, 0.98f);   /* a gentle
                                                                                          * low-pass in the loop */
-                ks[i][v->ksw & (KS_N - 1)] = (int16_t)(fm_clampf((v->kslp + x) * ksg, -1.99f, 1.99f) * 16384.0f);
+                ks[ks_base + i][v->ksw & (KS_N - 1)] = (int16_t)(fm_clampf((v->kslp + x) * ksg, -1.99f, 1.99f) * 16384.0f);
                 v->ksw = (v->ksw + 1) & (KS_N - 1);
                 bhp += (x - bhp) * 0.004f;       /* (its DC, out: ~28 Hz) */
                 x = (x - bhp) * 3.9f;
@@ -5276,7 +5332,7 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
         v->att = att, v->idx = fm_flush(idx), v->idx2 = fm_flush(idx2), v->rel = rel, v->inc = inc;
         v->blp = fm_flush(blp), v->bhp = fm_flush(bhp), v->chiff = fm_flush(chiff), v->kslp = fm_flush(v->kslp);
         if (kind == LK_STRING) {                 /* the string: done once it has died away */
-            int e = ks[i][(v->ksw - 1) & (KS_N - 1)], e2 = ks[i][(v->ksw - 7) & (KS_N - 1)];
+            int e = ks[ks_base + i][(v->ksw - 1) & (KS_N - 1)], e2 = ks[ks_base + i][(v->ksw - 7) & (KS_N - 1)];
             if (v->vt > 0.2f && (e < 0 ? -e : e) + (e2 < 0 ? -e2 : e2) < 7)
                 amp = 0.0f;
         }
@@ -5347,7 +5403,7 @@ static void theme_note(int p, int note, int vel)   /* a part's voice: a new note
         note -= 12;
     while (note < 28)
         note += 12;
-    if (v->on && v->held) {                      /* legato: the bow (the breath) carries on to the next note */
+    if (v->on && v->held && LEADS[sd].kind != LK_STRING) {   /* legato: the bow (the breath) carries on to the next note */
         midi(0x86 + (uint32_t)p, v->note, 0);
         v->inc_t = mtof((float)note) * (1.0f / EN_SR);
         v->note = (uint8_t)note;
@@ -5373,6 +5429,8 @@ static void theme_note(int p, int note, int vel)   /* a part's voice: a new note
         v->idx2 = (0.4f + 1.2f * tn) * fv * (1.0f / FM_TWO_PI);
     }
     v->rel = 1.0f;
+    if (LEADS[sd].kind == LK_STRING)
+        ks_pluck(v, NLEAD + p, v->inc * EN_SR, fv);   /* a theme on a plucked string: its own string, plucked each note */
     midi(0x96 + (uint32_t)p, (uint32_t)note, (uint32_t)vel);
 }
 
@@ -5399,8 +5457,8 @@ static void theme_fire(const char *t, int mv)    /* read the theme; it starts on
             t++;
         if (*t >= '0' && *t <= '9')
             sd = *t++ - '0';
-        if (sd >= EN_NLEAD || LEADS[sd].kind == LK_STRING)
-            sd = 2;                              /* (the flute: never a plucked string here) */
+        if (sd >= EN_NLEAD)
+            sd = 2;                              /* (a plucked string too: its own string, ks[NLEAD + p]) */
         th_snd[p] = (uint8_t)sd;
         if (*t == ';')
             t++;
@@ -5506,8 +5564,9 @@ static void theme_render(uint32_t n, int cr)
     lv_rs = (float)par[P_OSSPACE] * 0.0075f;
     lv_es = (float)par[P_OSECHO] * 0.01f;
     for (p = 0; p < TH_PARTS; p++)
-        if (thv[p].on)
+        if (thv[p].on && (ks_base = NLEAD + p, 1))
             render_lead_v(n, &thv[p], 1, th_snd[p], (float)par[P_OSLEVEL] * 0.0119f, 0.035f, th_body[p], cr);
+    ks_base = 0;
     lead_tone = tone;
     lv_rs = 0.3f;
     lv_es = 0.33f;
@@ -6444,6 +6503,7 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
     const float ka = 1.0f - fm_expf(-1.0f / (P->att * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (P->rel * EN_SR));
     const float kd = 1.0f - fm_expf(-1.0f / (P->dec * EN_SR)), kf = fm_expf(-32.0f / (P->ft * EN_SR));
     const float lvl = (float)par[l == 0 ? P_PAD : l == 1 ? P_BELLS : l == 2 ? P_BASS : P_LLEVEL] * 0.01f * P->lvl *
+                      (pres ? SYN_FIX[w < 10 ? w : 0] : 1.0f) *
                       (l == EN_GL_LEAD ? 2.0f : 1.0f);   /* (the Lead over the groove: up front) */
     const float la = glfo_tgt[l] == 0 ? (float)glfo_amt[l] * 0.01f : 0.0f;
     const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f)), cut = (float)gsyn_cut[l], q = P->q;

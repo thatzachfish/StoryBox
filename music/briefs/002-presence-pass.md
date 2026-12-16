@@ -3,7 +3,7 @@
 Type: sound redesign (global tone + levels)
 Target: `app/dsp/amb.c`: `pad_bus` (the bus low-pass), `render_pad` (string-pad filters, the Rhodes FM index), each voice's
 final tone filter in `render_bells`, `render_bass`, `render_lead_v`; per-instrument gains (`MEL_GAIN`, lead/bass/pad levels).
-Status: proposed (music Claude, 2026-12-14), approved by Zach to start.
+Status: built in 0.10.24 (firmware Claude, 2026-12-15), on the test page; waiting on Zach's ears.
 
 ## Why
 In the full instrument check (refs/instrument-check-2026-12-14.md), Zach tagged **25 of 43 sounds Muffled and/or Too quiet**.
@@ -41,3 +41,37 @@ Specific causes found in the code:
 ## Constraints
 Don't re-tune the acts' Bright values (Presence is relative on purpose). Don't brighten the echo/plate tails beyond what the dry
 sound does. Sleep mode must stay dark. The firmware Claude owns the build and commits.
+
+## Built (firmware Claude, 0.10.24)
+- **Presence** in the engine (`pres`, `en_presence(0..2)`): Warm 0, Natural +1.3 octaves, Present +2. **No knob**: Zach chose
+  Natural for everything (the calm acts stay darker than the lively ones, as written); `SB_PRESENCE=0|1|2` sets it for
+  `storybox_check.c`. At Warm every change below is off: every clip of the instrument check, wet and dry, the same to the
+  byte as 0.10.23's.
+- **Pad bus**: `fc x 2^presence` (to 16 kHz); Bright 40 at Natural: ~4 kHz.
+- **String pad**: one 12 dB low-pass (two equal one-poles) at ~4 kHz x 2^((Bright-40)/40), not the two dark ones.
+- **Pad Rhodes**: the FM index up with how hard it's struck (Groove's velocity, the story's breath) and Bright, to ~0.8;
+  in Groove a tine's tink on the strike (14x the note, 2-5 kHz, 30 ms).
+- **Modal melody** (Bells, Kalimba, Marimba, Vibes, Glass, Felt piano): the upper modes louder, ratio^(0.95 x octaves);
+  the knock's noise brighter. Plucked (Guitar, Koto): unchanged (already bright).
+- **Leads**: the FM ones' tone up 0.39 (Natural), the Rhodes' index x2; the bowed not (their mono loss).
+- **Levels** (with Presence on only): per-sound tables `LEAD_FIX`, `MEL_FIX`, `PAD_FIX`, `SYN_FIX`; Thump x3.4; every bass
+  +1.6 dB (Zach keeps turning it up).
+
+### Acceptance (host, `python3 music/tools/presence.py OUTDIR --brief`, numpy only)
+brief 002:
+  lead: median -35.8 dB; outside +-1.5 dB: none
+  melody: median -35.8 dB; outside +-1.5 dB: none
+  synth: median -34.8 dB; outside +-1.5 dB: none
+  pad: median -30.4 dB; outside +-1.5 dB: none
+  bass: median -35.1 dB; outside +-1.5 dB: none
+  melodic onset brightness 900-2500 Hz: 16 of 30; median 1208 Hz
+  mono loss past -1.5 dB: Rhodes, Violin, Cello
+  peaks over -1 dBFS: none
+
+- Loudness: every role within +-1.5 dB of its median.
+- Brightness: about half the melodic sounds' onsets in 900-2500 Hz (from 11 of 30). Still dark: Glass (~430 Hz), Felt
+  piano (~560), Voices and Organ pads (~510-520: formants and drawbars, no filter to open), Cello (~660). Already bright,
+  left: Guitar, Slide, Koto, DX EP, Clav, Square onsets (2.7-9 kHz attacks).
+- Mono: no sound pushed further past -1.5 dB (Rhodes, Violin, Cello were already past; each a little better).
+- Peaks: none over -1 dBFS.
+- Not done: "early reflections" for the strings (CPU); the tails follow the dry sound (brightened at the source).
