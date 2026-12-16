@@ -1,5 +1,5 @@
 # StoryBox has no scale editing: in ACTS a white key is an act or a story, a black key a track; ALGORITHM is Energy;
-# Setup's first knob the root
+# Settings' first knob the root (0.10.23)
 wait 300
 expect pool 0x6AD
 # key 1 (F#3) is the pad's track: a tap mutes it, the scale stays
@@ -16,7 +16,7 @@ turn ALGO -1
 expect par31 50
 # the root up a tone (Setup page, KNOB 1)
 tap HOME
-turn SELECT -4
+turn SELECT -3
 spin K1 2
 expect par19 4
 tap HOME

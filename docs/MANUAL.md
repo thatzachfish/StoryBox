@@ -633,6 +633,27 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### The design review (0.10.23): fewer pages, clearer names
+
+From Zach's review of every screen. 13 pages now, SELECT's order: **Story** (Tempo, Motion, Tension, Wander),
+**Acts** (Steady, Restless, Deviate, Chord length: Steady, once Structure on the Story page, is the one that calms the
+other three), Mixer, **Effects** (Reverb, Echo, Echo time, Shimmer; FX opens it), **Nature** (Surf; Rain, Night and
+Thunder to come), Pad (Bright gone), Melody, Bass (Fifth gone), Drums, Lead, **Settings** (Root, Sleep, Fade, Lights,
+and the version: Setup and System in one), **Connect** (Speaker: Off or a speaker found, SAVE connects it; Sound to:
+the FM-1, the Bluetooth speaker, or USB only; MIDI out; Tune), Visualizer. Drive, Punch and the One-shots page are
+gone (the one-shots' level now the story's own; a held one-shot key does nothing).
+
+- **PRESETS** in Story is a DJ filter on the whole story: left darker (a low-pass), right thinner (a high-pass), the
+  middle off. The act keys pick the acts.
+- **The mute row** on the Story page is named: Pad, Melody, Bass, Drums (muted: dim and struck through; soloed:
+  yellow), then Drum solo and Break. Hold a mute key (F#4, G#4, A#4, C#5) and a banner fills: keep holding to solo.
+  While something is soloed the bottom line says how to turn it off; otherwise it says, by turns, what the act keys
+  and the mute keys do.
+- **Groove**: each lane's knobs are Level, Length, Sound (Drums: Kit) and Space; FX flips to Wobble (the lane's), and
+  the whole groove's Filter, Pump and Swing (every lane's off-sixteenths, with Quantize on). Length is Auto, 1/2 bar, 1,
+  2, 4 or 8 bars (an older groove's length taken to the nearest). A lane you play on the keys glows, even with nothing
+  recorded. The bottom line says SEL held is the mutes.
+
 ### Kits and Styles (0.10.22)
 
 The Drums page's third knob is now **Style**: how the drums play (the patterns, the feel, which percussion they call):

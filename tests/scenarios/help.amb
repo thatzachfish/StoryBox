@@ -15,7 +15,7 @@ tap REC
 wait 200
 expect frozen 0
 tap HOME
-turn SELECT 3
+turn SELECT 2
 turn K1 3 10
 expect par0 53
 wait 500
@@ -36,7 +36,7 @@ release SAVE
 wait 200
 expect par0 50
 tap HOME
-turn SELECT 5
+turn SELECT 3
 turn K2 1 80
 wait 100
 shot space_turning.png

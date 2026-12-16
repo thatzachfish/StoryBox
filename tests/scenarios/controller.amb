@@ -12,7 +12,7 @@ tap GLO
 said MODES
 expect view 17
 tapkey 4
-said CONTROLLER EVERYTHING SENDS MIDI
+said CONTROLLER ALL SENDS MIDI
 expect view 15
 wait 1500
 expect playing 0

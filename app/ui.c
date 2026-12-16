@@ -20,22 +20,24 @@ enum { V_STORY, V_GARDEN, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS, V_PULS
        V_SHOTS, V_VIZ, V_CTRL, V_GROOVE, V_PICK, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.10: Groove, the modes) */   /* (0.8.25: the Visualizer, the last page;
                                                   * 0.9: the Controller, after Lead) */
 #define NPAGES V_CTRL                     /* (0.9: V_CTRL, the Controller, is a mode of its own: no page) */
-/* (0.8.1) SELECT's order: One-shots just after Perform */
-static const uint8_t PAGE_ORDER[NPAGES] = {V_STORY, V_GARDEN, V_SHOTS, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS,
-                                            V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT, V_VIZ};
+/* (0.8.1) SELECT's order. (0.10.23, the design review) 13 pages: Effects and Effects 2 one page (V_SPACE), V_COLR now
+ * Nature; Setup and System one page, Settings (V_SYSTEM); One-shots and Setup out of the order (their views kept) */
+#define NORDER 13
+static const uint8_t PAGE_ORDER[NORDER] = {V_STORY, V_GARDEN, V_MIX, V_SPACE, V_COLR, V_PAD, V_BELLS, V_BASS,
+                                            V_PULSE, V_LEAD, V_SYSTEM, V_BT, V_VIZ};
 static int page_pos(int v)
 {
     int k;
-    for (k = 0; k < NPAGES; k++)
+    for (k = 0; k < NORDER; k++)
         if (PAGE_ORDER[k] == v)
             return k;
     return -1;
 }
 #define NOBTN 0xFF
-static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Effects", "Effects 2", "Pad", "Melody", "Bass",
-                                              "Drums", "Lead", "Setup", "System", "Bluetooth", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Filter", "Shuffle", "Throw/Cloud", "Glitch"};   /* (0.10.14: the punch-ins: Filter,
+static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Nature", "Effects", "Pad", "Melody", "Bass",
+                                              "Drums", "Lead", "Setup", "Settings", "Connect", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Filter", "Shuffle", "Throw/Cloud", "Glitch"};   /* (0.10.14: the punch-ins: Filter,
                                                   * Shuffle on its own, Throw/Cloud, Glitch) */
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
                                          NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the punch-ins (0.10.14): ENV Filter (a DJ's sweep; Harmony's place), LFO Shuffle (Tape Stop's: Tape Stop now PLAY's), ARP
  * Throw / Cloud, SEQ Glitch (held; a double tap latches one on) */
@@ -45,25 +47,37 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
        K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ,
-       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT };   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
-#define NGLENS 13                              /* (0.10) Groove's lengths: Auto, then beats */
-static const uint8_t G_LENS[NGLENS] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT, K_BTSPK, K_SNDTO };   /* (0.10.23) Connect's Speaker, Sound to */   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
+#define NGLENS 6                               /* (0.10) Groove's lengths: Auto, then beats (0.10.23: half a bar, then
+                                                  * 1, 2, 4, 8 bars; before, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64) */
+static const uint8_t G_LENS[NGLENS] = {0, 2, 4, 8, 16, 32};
+static const char *const G_LEN_NAME[NGLENS] = {"Auto", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars"};
+static uint8_t g_len_ix(int beats)              /* the nearest of them (a save's) */
+{
+    int i, best = 0;
+    for (i = 1; i < NGLENS; i++)
+        if (beats > 0 && (best == 0 || (G_LENS[i] > beats ? G_LENS[i] - beats : beats - G_LENS[i]) <
+                                           (G_LENS[best] > beats ? G_LENS[best] - beats : beats - G_LENS[best])))
+            best = i;
+    return (uint8_t)(beats > 0 ? best : 0);
+}
 #define CC_FIRST 20                            /* the Controller's knobs: CC 20..25, free in General MIDI */
 #define CC_BTN 102                             /* its buttons: CC 102 + the button (FX 102 .. REC 113), 127 held, 0 let go */
 static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row follows its lane) */
-    {P_TEMPO, P_GROOVE, P_TENSION, K_WANDER},    /* (0.8: Tempo in Act's place: PRESETS is the act) */
-    {P_EVOLVE, P_FREEDOM, P_DRIFT, P_MOTION},
+    {P_TEMPO, P_MOTION, P_TENSION, K_WANDER},    /* (0.10.23: Motion in Structure's place, Structure to Acts) */
+    {P_GROOVE, P_EVOLVE, P_FREEDOM, P_DRIFT},    /* (0.10.23: Steady, Restless, Deviate, Chord length) */
     {P_PAD, P_BELLS, P_BASS, P_PULSE},
-    {P_SHIMMER, P_MECHO, P_DRIVE, P_CRUSH},
-    {P_REVERB, P_ECHO, P_ETIME, P_SURF},
-    {P_PAD, P_SWELL, P_PADTONE, P_BRIGHT},
+    {P_SURF, K_NONE, K_NONE, K_NONE},            /* (0.10.23) Nature: Surf (Rain, Night, Thunder to come) */
+    {P_REVERB, P_ECHO, P_ETIME, P_SHIMMER},      /* (0.10.23) Effects, one page: Drive and Punch gone */
+    {P_PAD, P_SWELL, P_PADTONE, K_NONE},         /* (0.10.23: Bright gone) */
     {P_BELLS, P_DENSITY, P_MSOUND, P_BOCT},
-    {P_BASS, P_FIFTH, P_BSOUND, P_GLIDE},
+    {P_BASS, K_NONE, P_BSOUND, P_GLIDE},         /* (0.10.23: Fifth gone) */
     {P_PULSE, P_HITS, P_KIT, P_SWING},
     {P_LLEVEL, P_LGLIDE, P_LSOUND, P_LOCT},     /* (0.8: Octave; Answer on OCT- / OCT+) */
-    {P_ROOT, P_TEMPO, K_TIMER, K_FADE},
-    {P_TUNE, K_LEDS, P_MIDI, K_NONE},            /* (0.8: the CPU in words on the page) */
-    {K_SPK, K_BTDEV, K_BTOUT, K_BTON},    /* (0.8.21: knob 1 the FM-1's speaker, on or off: USB only) */
+    {P_ROOT, P_TEMPO, K_TIMER, K_FADE},          /* (Setup: out of the order since 0.10.23) */
+    {P_ROOT, K_TIMER, K_FADE, K_LEDS},           /* (0.10.23) Settings: Setup's and System's (Tune and MIDI out to Connect) */
+    {K_BTSPK, K_SNDTO, P_MIDI, P_TUNE},          /* (0.10.23) Connect: a speaker (or Bluetooth off), where the sound
+                                                  * goes, MIDI out, Tune */
     {P_OSLEVEL, P_OSSPACE, P_OSECHO, P_OSTONE},   /* (0.8) the one-shots, all together, the story's */
     {K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW},        /* (0.8.25) the Visualizer: Gravity, Tide, Sky, Glow */
     {K_CC1, K_CC2, K_CC3, K_CC4},                /* (0.9) the Controller: four knobs for Loopy Pro (or anything) */
@@ -75,19 +89,19 @@ static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row 
     {P_SCMIX, P_SCPITCH, P_SCSPREAD, P_SCSIZE},  /* (0.8.14) Glitch: Amount, Size, Vary (0.10.15: Pitch) */
 };
 static const char *KNOB_LABEL[NVIEWS][4] = {
-    {"Tempo", "Structure", "Tension", "Wander"},
-    {"Evolve", "Freedom", "Drift", "Motion"},
+    {"Tempo", "Motion", "Tension", "Wander"},
+    {"Steady", "Restless", "Deviate", "Chord len"},
     {"Pad", "Melody", "Bass", "Drums"},
-    {"Shimmer", "Echo", "Drive", "Punch"},
-    {"Reverb", "Echo", "Echo time", "Surf"},
-    {"Level", "Swell", "Sound", "Bright"},
+    {"Surf", "", "", ""},
+    {"Reverb", "Echo", "Echo time", "Shimmer"},
+    {"Level", "Swell", "Sound", ""},
     {"Level", "Density", "Sound", "Octave"},
-    {"Level", "Fifth", "Sound", "Glide"},
+    {"Level", "", "Sound", "Glide"},
     {"Level", "Density", "Style", "Swing"},
     {"Level", "Glide", "Sound", "Octave"},
     {"Root", "Tempo", "Sleep", "Fade"},
-    {"Tune", "Lights", "MIDI out", ""},
-    {"FM-1 out", "Pick", "Play on", "Bluetooth"},
+    {"Root", "Sleep", "Fade", "Lights"},
+    {"Speaker", "Sound to", "MIDI out", "Tune"},
     {"Level", "Space", "Echo", "Tone"},
     {"Gravity", "Tide", "Sky", "Glow"},
     {"CC 20", "CC 21", "CC 22", "CC 23"},
@@ -153,6 +167,9 @@ static struct {
     uint8_t gsaved;                    /* the slots holding a groove (bit per slot) */
     uint8_t gq[EN_GL];                 /* (0.10.19) each lane's Quantize: 0 Off, 1 Light, 2 Tight */
     uint8_t gkit;                      /* (0.10.22) Groove's drum kit (EN_KIT_NAME): its own, not a story's */
+    int8_t sdj;                        /* (0.10.23) the story's DJ filter (PRESETS): -50 .. 50, 0 off */
+    uint8_t snd_want;                  /* (0.10.23) Sound to, as last turned (with no speaker yet) */
+    uint32_t gplay_t[EN_GL];           /* (0.10.23) when each lane was last played on the keys (its glow) */
     uint8_t gfx[EN_GL][4];             /* (0.10.15) each lane's Echo, Space, Grit, Wobble */
     int8_t gdj;                        /* PRESETS's DJ filter: -50 low-pass .. 50 high-pass */
     uint8_t gpump;                     /* ALGORITHM's Pump */
@@ -874,7 +891,7 @@ static void ctl_set(int on)                     /* (0.9) the Controller mode: St
         ui.key_held = ui.keys;                   /* (what is down now does nothing until let go) */
         ui.btn_used |= ui.btn;
         set_view(V_CTRL);
-        say("CONTROLLER", "EVERYTHING SENDS MIDI");
+        say("CONTROLLER", "ALL SENDS MIDI");   /* (0.10.23: shorter, clear of the badge) */
     } else {
         ctrl_notes_off();
         ui.ctl = 0;
@@ -1040,6 +1057,10 @@ static int knob_get(int k)
         return ui.timer;
     if (k == K_ANSWER)
         return proj.answer;
+    if (k == K_BTSPK)                            /* (0.10.23) 0 Bluetooth off; 1 .. the speakers found */
+        return proj.bt_off ? 0 : bt.sel + 1;
+    if (k == K_SNDTO)                            /* (0.10.23) 0 the FM-1, 1 the Bluetooth speaker, 2 USB only */
+        return app_spk_off ? 2 : plat_bta_state() == PLAT_BTA_STREAMING ? plat_bta_out_device() : ui.snd_want;
     if (k == K_BTDEV)
         return bt.sel;
     if (k == K_BTOUT)
@@ -1083,7 +1104,7 @@ static void knob_range(int k, int *lo, int *hi)
     } else {
         *lo = 0;
         *hi = k == K_LEDS ? 2 : k == K_FADE ? NFADE - 1 : k == K_CPU || k == K_WANDER ? 100 : k == K_PLAYMODE ? 1 :
-              k == K_ACT ? EN_NACT - 1 : k == K_TIMER ? 4 : k == K_ANSWER ? 100 : k == K_BTDEV ? (bt.n ? bt.n - 1 : 0) :
+              k == K_ACT ? EN_NACT - 1 : k == K_TIMER ? 4 : k == K_ANSWER ? 100 : k == K_BTDEV ? (bt.n ? bt.n - 1 : 0) : k == K_BTSPK ? (bt.n ? bt.n : 1) : k == K_SNDTO ? 2 :
               k == K_BTOUT || k == K_BTON || k == K_SPK ? 1 : k == K_BTRANGE ? 2 : k == K_VGRAV ? 71 :
               k == K_VLEVEL || k == K_VGLOW ? 100 : k == K_VSKY ? 4 : k >= K_CC1 && k <= K_CC6 ? 127 : k == K_GLEN ? NGLENS - 1 :
               k == K_GSND ? g_pal_n(ui.glane) - 1 : k == K_GCUT || k == K_LAMT ? 100 : k == K_LRATE ? 9 :
@@ -1096,7 +1117,7 @@ static const char *knob_name(int k)
         return en_param_info(k)->name;
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
-           k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GKIT ? "Kit" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
+           k == K_BTSPK ? "Speaker" : k == K_SNDTO ? "Sound to" : k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GKIT ? "Kit" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
            k == K_LRATE ? "Speed" : k == K_LAMT ? "Amount" : k == K_LSHAPE ? "Shape" : k == K_LTGT ? "Moves" : k == K_GQ ? "Quantize" : k == K_FECHO ? "Echo" : k == K_FSPACE ? "Space" :
            k == K_FGRIT ? "Grit" : k == K_FWOB ? "Wobble" : k == K_GPUMP ? "Pump" : k == K_GDJ ? "Filter" : "";
 }
@@ -1151,12 +1172,7 @@ static void knob_text(int k, char *b)
     } else if (k == K_GCUT || k == K_LAMT || (k >= K_FECHO && k <= K_FWOB) || k == K_GPUMP) {
         itoa_u((uint32_t)v, b);
     } else if (k == K_GLEN) {                    /* (0.10) Auto, or beats */
-        if (!v) {
-            const char *n = "Auto";
-            while ((*b++ = *n++))
-                ;
-        } else
-            itoa_u((uint32_t)G_LENS[v], b);
+        cpy(b, G_LEN_NAME[v >= 0 && v < NGLENS ? v : 0]);   /* (0.10.23: in bars) */
     } else if (k == K_VGRAV || k == K_VSKY || k == K_VLEVEL || k == K_VGLOW) {   /* (0.8.25) the Visualizer's: degrees;
                                                   * the sky by name; Tide and Glow as numbers */
         const char *n = k == K_VSKY ? VIZ_SKY_NAME[v < 5 ? v : 1] : 0;
@@ -1170,6 +1186,16 @@ static void knob_text(int k, char *b)
             j++;
         }
         b[j] = 0;
+    } else if (k == K_BTSPK || k == K_SNDTO) {   /* (0.10.23) */
+        if (k == K_SNDTO || !v || !bt.n)
+            cpy(b, k == K_SNDTO ? (v == 2 ? "USB only" : v ? "BT speaker" : "FM-1") : !v ? "Off" : "Search");
+        else {         /* which of the list: "2/3" (its name on the page below) */
+            itoa_u((uint32_t)v, b);
+            while (*b)
+                b++;
+            *b++ = '/';
+            itoa_u((uint32_t)bt.n, b);
+        }
     } else if (k == K_BTDEV && bt.n) {           /* which of the list: "2/3" (its name on the page below) */
         itoa_u((uint32_t)v + 1u, b);
         while (*b)
@@ -1267,6 +1293,30 @@ static void knob_set(int k, int v)
             }
         } else
             viz.glow = (uint8_t)v;
+        return;
+    }
+    if (k == K_BTSPK) {                          /* (0.10.23) Off, or a speaker (Bluetooth on to look) */
+        if (v <= 0)
+            bt_knob(K_BTON, 0);
+        else {
+            if (proj.bt_off)
+                bt_knob(K_BTON, 1);
+            if (bt.n)
+                bt_knob(K_BTDEV, v - 1);
+        }
+        return;
+    }
+    if (k == K_SNDTO) {                          /* (0.10.23) the FM-1, the Bluetooth speaker, or USB only */
+        v = v < 0 ? 0 : v > 2 ? 2 : v;
+        if (v == 2) {
+            bt_knob(K_SPK, 0);
+            return;
+        }
+        if (app_spk_off)
+            bt_knob(K_SPK, 1);
+        ui.snd_want = (uint8_t)v;                /* (no speaker yet: kept, so the next click on goes to USB only) */
+        if (v || plat_bta_state() == PLAT_BTA_STREAMING)
+            bt_knob(K_BTOUT, v);
         return;
     }
     if (k == K_BTDEV || k == K_BTOUT || k == K_BTON || k == K_BTRANGE || k == K_SPK) {
@@ -1657,27 +1707,23 @@ static uint16_t g_col(int l) { return l == 0 ? K_PAD : l == 1 ? K_BELL : l == 2 
 static void g_knobs(void)                       /* (0.10.3) the picked lane's knobs: Level, Length, Sound, and its own;
                                                   * (0.10.6) FX: its LFO's: Speed, Amount, Shape, Moves */
 {
-    static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, K_GSND, P_BRIGHT}, {P_BELLS, K_GLEN, K_GSND, P_BTONE},
-                                         {P_BASS, K_GLEN, K_GSND, P_GLIDE}, {P_PULSE, K_GLEN, K_GKIT, P_SWING},
-                                         {P_LLEVEL, K_GLEN, K_GSND, P_LTONE}};
-    static const uint8_t KL[4] = {K_FECHO, K_FSPACE, K_FGRIT, K_FWOB}, KG[4] = {K_GPUMP, K_GDJ, P_REVERB, P_ECHO};   /* (0.10.15:
-                                                  * the LFO's page now the lane's effects) */
-    static const char *const LG[4] = {"Pump", "Filter", "Reverb", "Echo"};   /* (0.10.17: Tempo on ALGORITHM again) */
-    static const char *const L4[EN_GL] = {"Bright", "Tone", "Glide", "Swing", "Tone"};
-    static const char *const LL[4] = {"Echo", "Space", "Grit", "Wobble"};
+    /* (0.10.23, the design review) two pages: the lane's Level, Length, Sound (Drums: Kit) and Space; FX: its Wobble,
+     * and the whole groove's Filter, Pump and Swing (Swing, every lane's off-sixteenths). Echo, Grit, the groove's
+     * Reverb and Echo, Bright, Tone, Glide, Cutoff: no knob (as they were set, or at first) */
+    static const uint8_t K[EN_GL][4] = {{P_PAD, K_GLEN, K_GSND, K_FSPACE}, {P_BELLS, K_GLEN, K_GSND, K_FSPACE},
+                                         {P_BASS, K_GLEN, K_GSND, K_FSPACE}, {P_PULSE, K_GLEN, K_GKIT, K_FSPACE},
+                                         {P_LLEVEL, K_GLEN, K_GSND, K_FSPACE}};
+    static const uint8_t KF[4] = {K_FWOB, K_GDJ, K_GPUMP, P_SWING};
+    static const char *const LF[4] = {"Wobble", "Filter", "Pump", "Swing"};
     int i, l = ui.glane;
+    if (ui.gpage > 1)
+        ui.gpage = 1;
     for (i = 0; i < 4; i++) {
-        VIEW_KNOB[V_GROOVE][i] = ui.gpage == 2 ? KG[i] : ui.gpage ? KL[i] : K[l][i];
-        KNOB_LABEL[V_GROOVE][i] = ui.gpage == 2 ? LG[i] : ui.gpage ? LL[i] : i == 0 ? "Level" : i == 1 ? "Length" : 0;
+        VIEW_KNOB[V_GROOVE][i] = ui.gpage ? KF[i] : K[l][i];
+        KNOB_LABEL[V_GROOVE][i] = ui.gpage ? LF[i] : i == 0 ? "Level" : i == 1 ? "Length" : i == 3 ? "Space" : 0;
     }
-    if (!ui.gpage) {
+    if (!ui.gpage)
         KNOB_LABEL[V_GROOVE][2] = l == EN_GL_DRUMS ? "Kit" : "Sound";
-        KNOB_LABEL[V_GROOVE][3] = L4[l];
-        if (l != EN_GL_DRUMS && ui.gsyn[l]) {    /* a synth: its Cutoff */
-            VIEW_KNOB[V_GROOVE][3] = K_GCUT;
-            KNOB_LABEL[V_GROOVE][3] = "Cutoff";
-        }
-    }
 }
 static void g_keys_off(void)                    /* (0.10.3) the keys held: let go (a lane changed, an octave moved) */
 {
@@ -1775,7 +1821,8 @@ static int g_save(int slot)
         static uint8_t gen_n;
         gen = ++gen_n ? gen_n : ++gen_n;
     }
-    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '4';   /* (0.10.19: 3, each lane's Quantize; 0.10.22: 4, the Kit) */
+    b[0] = 'G', b[1] = 'R', b[2] = 'V', b[3] = '5';   /* (0.10.19: 3, each lane's Quantize; 0.10.22: 4, the Kit;
+                                                  * 0.10.23: 5, each Length in beats, not a place in a list) */
      /* (0.10.15: 2, the lanes' effects, the DJ knob, Pump) */
     b[6] = gen;
     b[7] = (uint8_t)P_NPARAMS;
@@ -1783,7 +1830,7 @@ static int g_save(int slot)
         b[k] = (uint8_t)proj.par[p], b[k + 1] = (uint8_t)((uint16_t)proj.par[p] >> 8);
     for (l = 0; l < EN_GL; l++, k += 12) {
         b[k] = ui.gsyn[l], b[k + 1] = ui.gcut[l], b[k + 2] = ui.glr[l], b[k + 3] = ui.gla[l];
-        b[k + 4] = ui.gls[l], b[k + 5] = ui.glt[l], b[k + 6] = (uint8_t)(ui.goct[l] + 8), b[k + 7] = ui.glen[l];
+        b[k + 4] = ui.gls[l], b[k + 5] = ui.glt[l], b[k + 6] = (uint8_t)(ui.goct[l] + 8), b[k + 7] = G_LENS[ui.glen[l] < NGLENS ? ui.glen[l] : 0];
         b[k + 8] = ui.gfx[l][0], b[k + 9] = ui.gfx[l][1], b[k + 10] = ui.gfx[l][2], b[k + 11] = ui.gfx[l][3];
     }
     b[k++] = ui.gq[0];
@@ -1817,7 +1864,7 @@ static int g_load(int slot)
     uint32_t cap;
     uint8_t *b = en_scratch(&cap);
     int n = plat_store_load(OBJ_G0 + 2 * slot, b, PLAT_STORE_MAX), total, k = G_HDR, l, p, np, r = -1, v2;
-    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] < '1' || b[3] > '4'))
+    if (n < G_HDR + 2 || b[0] != 'G' || b[1] != 'R' || b[2] != 'V' || (b[3] < '1' || b[3] > '5'))
         goto out;
     v2 = b[3] >= '2';
     total = b[4] | b[5] << 8;
@@ -1839,9 +1886,11 @@ static int g_load(int slot)
     for (l = 0; l < EN_GL; l++, k += v2 ? 12 : 8) {
         int q;
         ui.gsyn[l] = b[k], ui.gcut[l] = b[k + 1], ui.glr[l] = b[k + 2], ui.gla[l] = b[k + 3];
-        ui.gls[l] = b[k + 4], ui.glt[l] = b[k + 5], ui.goct[l] = (int8_t)(b[k + 6] - 8), ui.glen[l] = b[k + 7];
-        if (ui.glen[l] >= NGLENS)
-            ui.glen[l] = 0;
+        ui.gls[l] = b[k + 4], ui.glt[l] = b[k + 5], ui.goct[l] = (int8_t)(b[k + 6] - 8);
+        {                                        /* (0.10.23) a Length: beats; an older save's, a place in the old list */
+            static const uint8_t OLD[13] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+            ui.glen[l] = g_len_ix(b[3] >= '5' ? b[k + 7] : b[k + 7] < 13 ? OLD[b[k + 7]] : 0);
+        }
         if (v2)
             for (q = 0; q < 4; q++)
                 ui.gfx[l][q] = b[k + 8 + q] > 100 ? 100 : b[k + 8 + q];
@@ -2150,12 +2199,9 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             break;
         case B_FX:                               /* (0.10.6) the knobs: the lane's sound, or its LFO */
             if (down) {
-                ui.gpage = (uint8_t)((ui.gpage + 1) % 3);   /* (0.10.14: and a third, the whole groove's) */
+                ui.gpage = (uint8_t)!ui.gpage;   /* (0.10.23: two pages) */
                 g_knobs();
-                if (ui.gpage == 2)
-                    say("GROOVE", "PUMP, FILTER");
-                else
-                    say(G_LANE[lane], ui.gpage ? "EFFECTS" : "SOUND");
+                say(G_LANE[lane], ui.gpage ? "EFFECTS" : "SOUND");
             }
             break;
         case B_OCTDN: case B_OCTUP:              /* (0.10.3) the lane an octave */
@@ -2222,8 +2268,11 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
                 en_gnote(lane, ui.gkey[i] - 1, 0, 0);
                 ui.gkey[i] = 0;
             }
+            ui.gplay_t[lane] = now;              /* (0.10.23: its glow fades from here) */
             continue;
         }
+        if (!ui.gsmode && !(btn >> B_SEL & 1u))
+            ui.gplay_t[lane] = now;
         if (ui.gsmode) {                         /* (0.10.12) SAVE or HOME held: the slots */
             const int sl = g_slot_of((int)i);
             if (sl >= 0)
@@ -2262,7 +2311,7 @@ static void groove_input(uint32_t btn, uint32_t ch, uint32_t keys)
             ui.glane = (uint8_t)l;
             g_knobs();
         }
-        say(G_LANE[l], "THE KEYS PLAY IT");
+        say(G_LANE[l], "THE KEYS PLAY IT");   /* (the hint after: SEL held, the mutes) */
     }
     if ((e = enc_in(EN_PRESET)) != 0) {          /* (0.10.18) PRESETS: Quantize (the DJ filter on FX's third page) */
         static const char *const Q[3] = {"OFF", "LIGHT", "TIGHT"};
@@ -2425,9 +2474,7 @@ static void input(void)
                 ui.key_t[i] = plat_ms();
                 ui.key_held &= ~(1u << i);
             } else if ((keys >> i & 1u) && !(ui.key_held >> i & 1u) && plat_ms() - ui.key_t[i] >= KEY_HOLD) {
-                ui.key_held |= 1u << i;
-                set_view(V_SHOTS);
-                say("ONE-SHOTS", 0);
+                ui.key_held |= 1u << i;          /* (0.10.23: the One-shots page gone; a hold, nothing) */
             } else if ((ch >> i & 1u) && !(keys >> i & 1u) && !(ui.key_held >> i & 1u)) {
                 int cur = tr.pending >= 0 ? tr.pending : tr.on ? tr.piece : proj.piece;
                 if (en_sting_len(cur, KEY_ACT[i] - KEY_STING)) {   /* (0.8.1) a tap: from the loop's start; a
@@ -2476,7 +2523,7 @@ static void input(void)
         if (btn >> B_HOME & 1u) {                /* (0.8: Fade; Tempo is the Story page's knob 1) */
             turn(EN_SELECT, K_FADE, e);
             ui.btn_used |= 1u << B_HOME;
-            if (ui.view == V_SETUP) {            /* Fade is Setup's fourth knob */
+            if (ui.view == V_SYSTEM) {           /* Fade is Settings' third knob */
                 ui.touched = 3;
                 ui.touch_until = plat_ms() + 1200u;
             } else {
@@ -2487,7 +2534,7 @@ static void input(void)
         } else if (ui.view >= V_REV) {           /* from an effect's page: back to Effects */
             set_view(V_SPACE);
         } else {                                 /* round the bend: past the last page to the first, and back */
-            set_view(PAGE_ORDER[(page_pos(ui.view) + (e > 0 ? 1 : -1) + NPAGES) % NPAGES]);
+            set_view(PAGE_ORDER[(page_pos(ui.view) + (e > 0 ? 1 : -1) + NORDER) % NORDER]);
         }
         ui.turn_t = plat_ms();
     }
@@ -2498,12 +2545,18 @@ static void input(void)
         say("ENERGY", t);
         ui.turn_t = plat_ms();
     }
-    if ((e = enc_in(EN_PRESET)) != 0) {       /* PRESETS: the next / previous act of the story (0.6.1), on the next
-                                                 * phrase, as its key would; around from the last to the first */
-        int g = tr_goal(), a = g % EN_NACT;
-        a = ((a + (e > 0 ? 1 : -1)) % EN_NACT + EN_NACT) % EN_NACT;
-        tr_queue(g / EN_NACT * EN_NACT + a, 0);
-        say("ACT", en_act_name(g / EN_NACT * EN_NACT + a));   /* (0.8: no Act knob to say it) */
+    if ((e = enc_in(EN_PRESET)) != 0) {       /* (0.10.23) PRESETS: a DJ filter on the story (left a low-pass, right a
+                                                 * high-pass, the middle off), as Groove's; the act keys pick the acts */
+        char t[12];
+        int v = ui.sdj + (e > 0 ? 2 : -2);
+        v = v < -50 ? -50 : v > 50 ? 50 : v;
+        if (v * ui.sdj < 0)                      /* (through the middle: off, a moment) */
+            v = 0;
+        ui.sdj = (int8_t)v;
+        en_story_dj(v);
+        itoa_u((uint32_t)(v < 0 ? -v : v) * 2u, t);
+        say("FILTER", v == 0 ? "OFF" : v < 0 ? "LOW-PASS" : "HIGH-PASS");
+        (void)t;
         ui.turn_t = plat_ms();
     }
     if (!(btn >> B_EDIT & 1u))
@@ -2749,8 +2802,12 @@ static const char *view_hint(void)
 {
     if (ui.help == B_HOME + 1)
         return "let go of HOME to close";
-    if (ui.view == V_STORY)
-        return "keys: tap next, hold fade";
+    if (ui.view == V_STORY && ui.solos)
+        return "solo: tap a mute key for all";
+    if (ui.view == V_STORY)                      /* (0.10.23: and, by turns, the mutes) */
+        return plat_ms() / 4000u & 1u ? "F#4-C#5: mute; hold: solo" : "keys: tap next, hold fade";
+    if (ui.view == V_GROOVE && !ui.gsmode)
+        return "hold SEL: the mutes";
     if (ui.view == V_SPACE || ui.view >= V_REV)
         return ui.view >= V_REV && (ui.fx_latch >> (ui.view - V_REV) & 1u) ? "double-tap its button: off" : "double-tap: latch";
     return 0;
@@ -2774,7 +2831,7 @@ static void draw_head(void)                     /* along the very top: the page 
     caps(t, ui.help == B_HOME + 1 ? "Buttons" : VIEW_NAME[ui.view], sizeof t);
     cv_text(8, 1, &FONT_XS, t, K_ACC);
     x = 82;                                      /* (the dots in one place, whatever the name's length) */
-    for (k = 0; k < NPAGES && !ui.ctl && ui.view < NPAGES; k++)
+    for (k = 0; k < NORDER && !ui.ctl && ui.view < NPAGES; k++)
         cv_round(x + k * 7, 6, 4, 4, 2, k == pg ? K_ACC : K_LINE);
     if (load >= 0) {
         itoa_u((uint32_t)load, t);
@@ -3340,6 +3397,21 @@ static void draw_help(void)
 /* (0.8.10) the Story page, calmer: rows in the keys' order, centred. Up top the mutes (F#3 G#3 A#3 C#4) and Break
  * (D#4); the four acts (F3 G3 A3 B3) big; the stories, a row a bank (C4 D4 E4 his; F4 .. B4 the middle; C5 D5 E5 the
  * house music); the one-shots (C#5 D#5 F#5) at the bottom. The one playing lit, the one coming blinking */
+static int mute_holding(float *f)               /* (0.10.23) a mute key held on the Story page: its layer, how far to a solo */
+{
+    int i;
+    if (ui.lead || !ui.acts)
+        return -1;
+    for (i = 0; i < NKEYS; i++)
+        if (KEY_ACT[i] >= KEY_TRACK && KEY_ACT[i] < KEY_TRACK + 4 && (ui.keys >> i & 1u)) {
+            const uint32_t t = plat_ms() - ui.key_t[i];
+            *f = ui.key_held >> i & 1u ? 1.0f : t < 120u ? -1.0f : (float)t / (float)KEY_HOLD;
+            if (*f < 0.0f)                       /* (a tap: no banner) */
+                return -1;
+            return KEY_ACT[i] - KEY_TRACK;
+        }
+    return -1;
+}
 static void draw_map(void)
 {
     const uint16_t TC[4] = {K_PAD, K_BELL, K_BASS, K_PULSE};
@@ -3350,21 +3422,29 @@ static void draw_map(void)
     int shown = goal >= 0 && goal / EN_NACT != cur / EN_NACT ? goal : cur;   /* the story it is in, or going to */
     int bd_on = en_bd == 1 && ui.bd_asked, bd_wait = en_bd == 2 || (en_bd == 1 && !ui.bd_asked) || (ui.bd_asked && !en_bd);
     {                                            /* the mutes, the drum solo and Break, a row of chips (0.8.13: under the
-                                                  * one-shots and acts) */
+                                                  * one-shots and acts). (0.10.23) Named: heard in its colour, muted dim
+                                                  * and struck through, soloed yellow */
+        static const char *const TN[6] = {"Pad", "Melody", "Bass", "Drums", "Drum solo", "Break"};
         const int32_t y = 0;
-        int32_t x = 4 + text_w(&FONT_XS, "MUTE") + 4, rest;
+        int32_t x = 2, rest, cw[6], tw = 0, pad;
         int ds_on = en_ds == 1 && ui.ds_asked, ds_wait = en_ds == 2 || (ui.ds_asked && !en_ds);
-        cv_text(4, y + 1, &FONT_XS, "MUTE", K_DIM);
-        for (k = 0; k < 4; k++) {                /* (each its colour: lit heard, dark muted, ringed soloed) */
+        for (k = 0; k < 6; k++)                  /* (each as wide as its name, the room shared out) */
+            tw += cw[k] = text_w(&FONT_XS, TN[k]);
+        pad = (236 - 2 - tw - 5 * 2) / 6;
+        for (k = 0; k < 6; k++)
+            cw[k] += pad;
+        for (k = 0; k < 4; k++) {
             int solo = ui.solos >> k & 1u, heard = ui.solos ? solo : !(ui.mutes >> k & 1u);
-            cv_round(x, y, 22, 15, 4, solo ? K_ACC : K_PANEL);
-            cv_disc(x + 11, y + 7, 4, heard ? TC[k] : mix(K_PANEL, TC[k], 4));
-            x += 25;
+            cv_round(x, y, cw[k], 15, 4, solo ? K_ACC : K_PANEL);
+            text_c(x + cw[k] / 2, y + 1, &FONT_XS, TN[k], solo ? K_BG : heard ? TC[k] : mix(K_PANEL, TC[k], 5));
+            if (!heard && !ui.solos)
+                cv_rect(x + 3, y + 8, cw[k] - 6, 1, mix(K_PANEL, TC[k], 7));
+            x += cw[k] + 2;
         }
-        rest = (236 - x - 3) / 2;
+        rest = cw[4];
         cv_round(x, y, rest, 15, 4, ds_on ? K_PULSE : ds_wait && blink ? K_PULSE : K_PANEL);
-        text_c(x + rest / 2, y + 1, &FONT_XS, "Solo", ds_on || (ds_wait && blink) ? K_BG : K_DIM);
-        x += rest + 3;
+        text_c(x + rest / 2, y + 1, &FONT_XS, TN[4], ds_on || (ds_wait && blink) ? K_BG : K_DIM);
+        x += rest + 2;
         cv_round(x, y, 236 - x, 15, 4, bd_on ? K_ALERT : bd_wait && blink ? K_ALERT : K_PANEL);
         text_c(x + (236 - x) / 2, y + 1, &FONT_XS, "Break", bd_on || (bd_wait && blink) ? K_BG : K_DIM);
     }
@@ -3381,6 +3461,23 @@ static void draw_map(void)
     }
     draw_oneshots(shown, 78);                   /* (0.8.11: as on the Acts page, the acts at the bottom) */
     draw_act_tiles(shown, cur, goal, 102);
+    {                                            /* (0.10.23) a mute key held: keep holding to solo, the hold filling */
+        int l;
+        float f;
+        if ((l = mute_holding(&f)) >= 0) {
+            static const char *const TN[4] = {"PAD", "MELODY", "BASS", "DRUMS"};
+            cv_round(20, 20, 200, 54, 8, TC[l]);
+            cv_round(22, 22, 196, 50, 7, K_BG);
+            text_c(120, 25, &FONT_B, TN[l], TC[l]);
+            if (f >= 1.0f)
+                text_c(120, 47, &FONT_XS, ui.solos >> l & 1u ? "soloed" : "solo off", K_ACC);
+            else {
+                text_c(120, 43, &FONT_XS, "keep holding: solo", K_TEXT);
+                cv_round(40, 60, 160, 6, 3, K_PANEL);
+                cv_round(40, 60, 4 + (int32_t)(156.0f * f), 6, 3, K_ACC);
+            }
+        }
+    }
 }
 
 /* EDIT, the lead: a trace of the melody played: the scale's notes as lines across (the root's brighter, named), each
@@ -3754,7 +3851,12 @@ static void g_lane_row(int l, int32_t y, int32_t h)
                                      pend ? (out ? "IN" : "OUT") : out ? "OUT" : "", rec ? K_ALERT : pend ? K_ACC : K_DIM);
     cv_rect(x0, by, w, bh, K_BG);
     if (len <= 0 || st == EN_GS_EMPTY || st == EN_GS_ARM) {
+        const uint32_t since = plat_ms() - ui.gplay_t[l];   /* (held: lit; let go: fading over half a second) */
+        const float gw = ui.gplay_t[l] == 0 ? 0.0f : l == ui.glane && ui.keys && !ui.gsmode ? 1.0f :
+                         since < 500u ? 1.0f - (float)since / 500.0f : 0.0f;
         cv_rect(x0, by + bh / 2, w, 1, st == EN_GS_ARM ? K_ALERT : K_LINE);
+        if (gw > 0.05f)                          /* (0.10.23) played, not recorded: it glows (the Lead, played live) */
+            cv_round(x0, by + bh / 2 - 3, w, 7, 3, mix(K_BG, col, (uint32_t)(gw * 16.0f)));
         cv_text(206, y + h / 2 - 6, &FONT_XS, "-", K_DIM);
         return;
     }
@@ -3929,7 +4031,7 @@ static void draw_bt(void)
     }
     if (!bt.n && !proj.bt_off)
         text_c(120, 56, &FONT_XS, "Put the speaker in pairing mode", K_DIM);
-    cv_text(8, 128, &FONT_XS, proj.bt_off ? "Knob 4 turns Bluetooth on" : "Knob 2 picks. SAVE: connect / let go", K_LINE);
+    cv_text(8, 128, &FONT_XS, proj.bt_off ? "Knob 1 turns Bluetooth on" : "Knob 1 picks. SAVE: connect / let go", K_LINE);
 }
 
 /* the little StoryBox (0.7: System's, the loading screen's): a box, a face on its screen, blinking now and then, its
@@ -3954,6 +4056,38 @@ static void draw_guy(int32_t cx, int32_t y, int blink, int lit)
 }
 
 /* System: a little StoryBox, blinking now and then, in front of the dimmed rings; under it, in words, how it is */
+static void draw_nature(void)                   /* (0.10.23) Nature: Surf; Rain, Night, Thunder coming */
+{
+    static const char *const N[4] = {"Surf", "Rain", "Night", "Thunder"};
+    int i, k;
+    for (i = 0; i < 4; i++) {
+        const int32_t x = 4 + i * 59, cx = x + 26;
+        const int on = i == 0, v = on ? proj.par[P_SURF] : 0;
+        const uint16_t c = on ? (v ? K_BELL : mix(K_BG, K_BELL, 7)) : K_LINE;
+        cv_round(x, 4, 53, 126, 8, K_PANEL);
+        if (i == 0)                              /* waves */
+            for (k = 0; k < 3; k++) {
+                int32_t j;
+                for (j = 0; j < 40; j += 2)
+                    cv_rect(x + 6 + j, 30 + k * 9 + (int32_t)(3.0f * fm_sinf((float)(j + k * 7) * 0.3f)), 2, 2, c);
+            }
+        else if (i == 1)                         /* drops */
+            for (k = 0; k < 9; k++)
+                cv_rect(x + 8 + (k * 17) % 38, 24 + (k * 11) % 30, 1, 6, c);
+        else if (i == 2)                         /* a moon, and stars */
+            cv_disc(cx + 6, 36, 9, c), cv_disc(cx + 10, 33, 8, K_PANEL), cv_disc(x + 10, 26, 1, c), cv_disc(x + 16, 46, 1, c);
+        else                                     /* a bolt */
+            for (k = 0; k < 14; k++)
+                cv_rect(cx - 2 + (k < 7 ? -k / 2 : (k - 7) / 2 - 3), 24 + k * 2, 4, 2, c);
+        text_c(cx, 72, &FONT_XS, N[i], on ? K_TEXT : K_LINE);
+        if (on) {
+            char t[8];
+            itoa_u((uint32_t)v, t);
+            text_c(cx, 88, &FONT_XS, t, v ? K_BELL : K_DIM);
+        } else
+            text_c(cx, 88, &FONT_XS, "soon", K_LINE);
+    }
+}
 static void draw_system(void)
 {
     char t[16];
@@ -4193,7 +4327,7 @@ static void draw_main(void)
     uint32_t h, i;
     int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD ? 3 : ui.view == V_CTRL ? 14 : ui.view == V_GROOVE ? 15 : ui.view == V_PICK ? 16 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
                ui.view == V_GARDEN ? 6 : ui.view == V_SETUP ? 7 : ui.view == V_SYSTEM ? 8 : ui.view == V_MIX ? 9 :
-               ui.view == V_COLR ? 10 : ui.view == V_BT ? 11 : ui.view == V_SHOTS ? 12 : ui.view == V_VIZ ? 13 : 0;
+               ui.view == V_COLR ? 17 : ui.view == V_BT ? 11 : ui.view == V_SHOTS ? 12 : ui.view == V_VIZ ? 13 : 0;
     lead_trace_tick();
     mix_meter_tick();
     if (ui.frame % 3u)                           /* 20 frames a second is plenty */
@@ -4218,6 +4352,11 @@ static void draw_main(void)
                       ((plat_ms() / 300u) & 1u) | (uint32_t)(tr.t * 60.0f) << 1),
                  (uint32_t)ui.mutes | (uint32_t)ui.solos << 4 | (uint32_t)en_bd << 8 | (uint32_t)ui.bd_asked << 10 |
                      (uint32_t)en_ds << 12 | (uint32_t)ui.ds_asked << 14);
+        {                                        /* (0.10.23: a mute key's hold, filling) */
+            float f = 0.0f;
+            const int l = mute_holding(&f);
+            h = hash(h, (uint32_t)(l + 1) | (uint32_t)(f * 20.0f) << 4);
+        }
         h = hash(h, (uint32_t)ui.sting_k | (uint32_t)en_theme_busy() << 4 | (uint32_t)(plat_ms() - ui.sting_t < 2500u) << 6 |
                         (uint32_t)proj.piece << 8);   /* (0.8.10: the one-shots on it too) */
         break;
@@ -4271,12 +4410,16 @@ static void draw_main(void)
         h = hash(h, plat_ms() / 300u & 1u);       /* (0.10.1: armed, blinking) */
         for (l = 0; l < EN_GL; l++)
             h = hash(h, (uint32_t)en_g_state[l] | (uint32_t)en_g_mute[l] << 3 | (uint32_t)en_g_pend[l] << 4 |
-                            (uint32_t)en_g_n[l] << 5 | (uint32_t)en_g_len[l] << 16 | (uint32_t)(en_g_glow[l] > 0.5f) << 31);
+                            (uint32_t)en_g_n[l] << 5 | (uint32_t)en_g_len[l] << 16 | (uint32_t)(plat_ms() - ui.gplay_t[l] < 600u) << 28 |
+                            (uint32_t)((plat_ms() - ui.gplay_t[l]) / 100u & 7u) << 29);
         h = hash(h, (uint32_t)(ui.g_last + 1) | (uint32_t)en_playing << 8 | (uint32_t)(ui.btn >> B_SEL & 1u) << 9);
         h = hash(h, (uint32_t)ui.gsmode | (uint32_t)ui.gslot << 2 | (uint32_t)ui.gsaved << 6 | (uint32_t)ui.gconfirm << 14);
         break;
     }
     case 16:
+        break;
+    case 17:
+        h = hash(h, (uint32_t)proj.par[P_SURF]);
         break;
     case 13:                                     /* (0.8.25) the Visualizer: about 12 frames a second (each pixel
                                                   * worked out: the main loop's time kept for the rest) */
@@ -4336,6 +4479,7 @@ static void draw_main(void)
     case 14: draw_ctrl(); break;
     case 15: draw_groove(); break;
     case 16: draw_pick(); break;
+    case 17: draw_nature(); break;
     default:
         if (ring_focus() >= 0)                   /* (0.7: an instrument's page, every instrument's strips, its own bright) */
             draw_inst_strips(ring_focus());
@@ -4594,7 +4738,7 @@ static int sp_same(const char *a, const char *b)
 static void sp_value(int k)
 {
     char t[16];
-    if (k == K_BTDEV && bt.n) {                  /* (the speaker by its name) */
+    if ((k == K_BTDEV || (k == K_BTSPK && !proj.bt_off)) && bt.n) {   /* (the speaker by its name) */
         sp_cat(bt.name[bt.sel]);
         return;
     }

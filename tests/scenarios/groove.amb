@@ -16,7 +16,7 @@ said GROOVE REC
 expect view 16
 expect groove 1
 expect tempo 90
-spin K2 4
+spin K2 2
 wait 200
 tap REC
 wait 1500
@@ -61,7 +61,7 @@ shot groove_undo.png
 turn SELECT -1
 wait 200
 said BASS THE KEYS PLAY IT
-spin K2 4
+spin K2 2
 wait 200
 tap REC
 wait 300
@@ -76,7 +76,7 @@ wait 2600
 expect bstate 1
 expect bnotes 2
 shot groove_bass.png
-# (0.10.6) the Bass lane's Sound past its own six: Saw; FX: its LFO, on the filter, a quarter note
+# (0.10.6) the Bass lane's Sound past its own six: Saw; FX (0.10.23: two pages): Filter up, and back; FX: Sound again
 spin K3 6
 wait 200
 shot groove_saw.png
@@ -86,9 +86,7 @@ said BASS EFFECTS
 spin K2 60
 wait 200
 shot groove_lfo.png
-tap FX
-wait 200
-said GROOVE PUMP
+spin K2 -60
 tap FX
 wait 200
 said BASS SOUND

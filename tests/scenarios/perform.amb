@@ -25,7 +25,7 @@ wait 6500
 expect bd 0
 # the Mixer page (three to the right of Story: Perform, One-shots, then it; 0.8.1): the four levels
 tap HOME
-turn SELECT 3
+turn SELECT 2
 expect view 2
 spin K4 -10
 expect par3 35

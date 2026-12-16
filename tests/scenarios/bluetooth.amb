@@ -1,4 +1,4 @@
-# Bluetooth audio (0.6): the Bluetooth page (after System) looks for speakers; SAVE connects the one picked, again
+# Bluetooth audio (0.6): the Bluetooth page (after Settings: 0.10.23, Connect) looks for speakers; SAVE connects the one picked, again
 # lets it go; Sound to: the FM-1's own and back; a speaker lost is said; at power-on nothing is called
 wait 300
 listen
@@ -12,7 +12,7 @@ bta add Headphones
 wait 1500
 expect bta 2
 shot bt-found.png
-spin K2 1
+spin K1 1
 wait 100
 said PICK Headphones
 tap SAVE
@@ -23,12 +23,12 @@ expect bta_known 1
 shot bt-playing.png
 # (0.8.24) playing on the speaker: the FM-1's own output off for good (its render at full, MASTER after it: 0)
 expect usb_audio_full 1
-spin K3 -1
+spin K2 -1
 wait 100
 expect btout 0
 said PLAY ON FM-1
 expect usb_audio_full 0
-spin K3 1
+spin K2 1
 wait 100
 expect btout 1
 expect usb_audio_full 1
@@ -62,7 +62,7 @@ release SAVE
 said FORGOTTEN Headphones
 expect bta_known 0
 # off: the radio quiet, the page says so
-spin K4 -1
+spin K1 -9
 wait 100
 said BLUETOOTH OFF
 shot bt-off.png

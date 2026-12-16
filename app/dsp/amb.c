@@ -33,16 +33,16 @@ volatile uint32_t en_barno;
 
 static const en_param_t PARAMS[P_NPARAMS] = {
     {"Pad", 0, 100, 60},      {"Bells", 0, 100, 65},    {"Bass", 0, 100, 45},     {"Pulse", 0, 100, 40},
-    {"Density", 0, 100, 40},  {"Evolve", 0, 100, 35},   {"Drift", 0, 100, 25},    {"Density", 0, 100, 35},
+    {"Density", 0, 100, 40},  {"Restless", 0, 100, 35},   {"Chord len", 0, 100, 25},    {"Density", 0, 100, 35},
     {"Echo", 0, 100, 45},     {"Echo time", 0, 5, 3},   {"Reverb", 0, 100, 65},   {"Size", 0, 100, 80},
     {"Bright", 0, 100, 40},   {"Swell", 0, 100, 60},    {"Bell tone", 0, 100, 50}, {"Motion", 0, 100, 50},
     {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 160, 72},   {"Root", 0, 11, 2},
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 4, 0},
     {"Bass sound", 0, 5, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
-    {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},     {"Freedom", 0, 100, 100},
+    {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},     {"Deviate", 0, 100, 100},
     {"Tension", 0, 100, 0},   {"Meter", 0, 1, 0},       {"Energy", 0, 100, 50},
     {"Lead", 0, EN_NLEAD - 1, 0}, {"Lead level", 0, 100, 40}, {"Lead tone", 0, 100, 50}, {"Glide", 0, 100, 20},
-    {"Lead oct", -2, 2, 0},   {"Structure", 0, 100, 0}, {"Style", 0, 6, 0},
+    {"Lead oct", -2, 2, 0},   {"Steady", 0, 100, 0}, {"Style", 0, 6, 0},
     {"(free)", 0, 4, 1},      {"Depth", 0, 100, 85},   {"Vary", 0, 100, 0},      {"Amount", 0, 100, 50},
     {"Tone", 0, 100, 50},     {"Amount", 0, 100, 80},  {"Pitch", 0, 100, 30},    {"Amount", 0, 100, 50},
     {"Surf", 0, 100, 0},      {"Melody", 0, EN_NMEL - 1, 0},
@@ -693,6 +693,8 @@ static uint8_t gsyn_w[EN_GL];
 static float g_pump_env;                         /* (0.10.15) Pump's envelope: 1 at a kick, falling */
 static float g_pump0, g_pump1;                   /* its duck at the chunk's start and end */
 static int8_t g_dj;                              /* (0.10.15) PRESETS's DJ filter: -50 low-pass .. 0 off .. 50 high-pass */
+static volatile int8_t s_dj;                     /* (0.10.23) the story's (its PRESETS), the same */
+void en_story_dj(int v) { s_dj = (int8_t)(v < -50 ? -50 : v > 50 ? 50 : v); }
 static uint8_t g_pump;                           /* ALGORITHM's Pump, 0 .. 100 */
 static uint8_t g_lfx[EN_GL][4] = {{50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}, {50, 50, 0, 0}};   /* (0.10.15)
                                                   * each lane's Echo, Space, Grit, Wobble */                        /* and each lane's synth: 0 its own instrument, 1 Saw, 2 Square, 3 PWM */
@@ -6692,7 +6694,7 @@ static float g_djv, g_djw, g_djg = 3.0f, g_djk = 1.2f, g_djs[4];
 static int g_djhp;
 static void g_dj_chunk(uint32_t n)
 {
-    const float k = fm_minf((float)n / (0.2f * EN_SR), 1.0f), t = en_g_on ? (float)g_dj * 0.02f : 0.0f;
+    const float k = fm_minf((float)n / (0.2f * EN_SR), 1.0f), t = (float)(en_g_on ? g_dj : s_dj) * 0.02f;
     float fc, x;
     int i;
     g_djv += (t - g_djv) * k;
@@ -6939,7 +6941,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         control(k);
         if (__builtin_expect(en_g_on, 0))
             g_lfo_chunk(k);
-        if (__builtin_expect(en_g_on || g_djw > 0.0f, 0))
+        if (__builtin_expect(en_g_on || s_dj || g_djw > 0.0f, 0))   /* (0.10.23: the story's too) */
             g_dj_chunk(k);
         if (!en_g_on)
             ans_tick(k);

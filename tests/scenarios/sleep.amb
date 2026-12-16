@@ -2,8 +2,8 @@
 wait 500
 expect playing 1
 tap HOME
-turn SELECT -4
-spin K3 1
+turn SELECT -3
+spin K2 1
 wait 100
 shot timer.png
 wait 700000

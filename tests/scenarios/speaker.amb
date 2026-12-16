@@ -1,16 +1,16 @@
-# (0.8.21) the Bluetooth page's first knob: the FM-1's own speaker (and headphones) off, the sound over USB only, at
+# (0.8.21) the Connect page's Sound to (0.10.23; once the Bluetooth page's first knob): USB only, the FM-1's own speaker (and headphones) off, the sound over USB only, at
 # MASTER's level; on again; not saved
 wait 300
 listen
 tap HOME
-turn SELECT 13
+turn SELECT 11
 wait 200
 expect usb_audio_full 0
-turn K1 -1
+turn K2 2
 said FM-1 OUT OFF: USB ONLY
 expect usb_audio_full 1
 shot speaker_off.png
-turn K1 1
+turn K2 -2
 said FM-1 OUT ON
 expect usb_audio_full 0
 # (0.8.25) the Visualizer: the last page, after Bluetooth; its knobs: Gravity round and round, Sky by name

@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Story page: Tempo 86, Structure 70, Tension 0, Wander 1:29. Piece Pre-show, D minor
+said Story page: Tempo 86, Motion 40, Tension 0, Wander 1:29. Piece Pre-show, D minor
 # (the rings follow, queued: the chord, how far to the next, the scale from the root up)
 listen
 where
@@ -11,37 +11,39 @@ said Scale D, E, F, G, A, B, C
 # a page settles before it is said
 tap HOME
 turn SELECT -4
-turn SELECT -5
-wait 300
-said Pad page: Level 50, Swell 45, Sound Rhodes, Bright 45
-tap HOME
 turn SELECT -4
 wait 300
-said Setup page: Root D, Tempo 86, Sleep Off, Fade 5s
+said Pad page: Level 50, Swell 45, Sound Rhodes
+tap HOME
+turn SELECT -3
+wait 300
+said Settings page: Root D, Sleep Off, Fade 5s, Lights On
 # the sleep timer: a quarter hour
-spin K3 1
-wait 300
-said SLEEP TIMER ON
-spin K3 -1
-wait 300
-said SLEEP TIMER OFF
-# SELECT turns the pages: System
-turn SELECT 1
-wait 300
-said System page: Tune 0, Lights On
-spin K1 3
-wait 300
-said Tune +3
 spin K2 1
 wait 300
-said Lights Keys
+said SLEEP TIMER ON
 spin K2 -1
+wait 300
+said SLEEP TIMER OFF
+spin K4 1
+wait 300
+said Lights Keys
+spin K4 -1
+wait 300
+# SELECT turns the pages: Connect (0.10.23: Tune there)
+turn SELECT 1
+wait 300
+said Connect page
+spin K4 3
+wait 300
+said Tune +3
+spin K4 -3
 wait 300
 # the effects (0.8.7: SEL is the Acts page; SELECT on to Effects)
 tap HOME
-turn SELECT 5
+turn SELECT 3
 wait 300
-said Effects 2 page: Reverb 50, Echo 40, Echo time 1/2., Surf 0
+said Effects page: Reverb 50, Echo 40, Echo time 1/2.
 spin K3 -1
 wait 300
 said Echo time 1/2
@@ -67,11 +69,11 @@ turn ALGO -1
 said ENERGY 50
 turn PRESET 1
 wait 300
-said ACT Warm Up
+said FILTER HIGH-PASS
 unsaid Level
 turn PRESET -1
 wait 300
-said ACT Doors
+said FILTER OFF
 # the buttons' messages, said once
 tap REC
 said FREEZE ON
@@ -118,4 +120,4 @@ wait 1000
 said Tempo 86
 # WHERE: everything again
 where
-said Story page: Tempo 86, Structure 70, Tension 0, Wander 1:29. Piece Pre-show
+said Story page: Tempo 86, Motion 40, Tension 0, Wander 1:29. Piece Pre-show

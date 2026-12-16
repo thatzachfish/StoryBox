@@ -18,7 +18,7 @@ shot warmup.png
 # the bells' level on this act (the Bells page), kept with it
 tap HOME
 turn SELECT -4
-turn SELECT -4
+turn SELECT -3
 expect view 6
 spin K1 -5
 expect par1 50
@@ -47,8 +47,8 @@ wait 15000
 expect piece 8
 expect par18 116
 shot palmwine.png
-# PRESETS: the next act (Palm Wine's second)
-turn PRESET 1
+# the next act, G3 (Palm Wine's second; 0.10.23: PRESETS is the filter now)
+tapkey 2
 wait 15000
 expect piece 9
 # EDIT: LEAD, its page; again: back to the acts, and Home
