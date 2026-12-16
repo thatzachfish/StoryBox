@@ -1,0 +1,87 @@
+--- a/app/dsp/amb.c	2026-12-15 20:34:49.584599633 -0800
++++ b/app/dsp/amb.c	2026-12-15 21:49:25.018755547 -0800
+@@ -720,7 +720,8 @@
+ static void ans_beat(void);
+ static float ans_amt;                            /* the answer: 0 off .. 1 free (StoryBox 0.6) */
+ #define NLEAD 3
+-#define KS_N 1024                               /* the guitar's string: up to 1024 samples (down to 43 Hz) */
++#define KS_N 1024
++#define TH_PARTS_KS 2                            /* (= TH_PARTS: a theme's parts, each its own string) */                               /* the guitar's string: up to 1024 samples (down to 43 Hz) */
+ typedef struct {
+     float cph, cph2, mph, mph2, inc, inc_t, amp, amp2, att, idx, idx2, rel;   /* 2: the twin, or the piano's tine */
+     float blp, bhp, chiff, vt;                  /* the flute's breath filter, its chiff, the time since the note began (s) */
+@@ -4563,7 +4564,8 @@
+ enum { LK_FM, LK_FLUTE, LK_STRING, LK_PIANO, LK_BOWED };
+ static float lead_vib, lead_trem, lead_last;   /* (lead_last: the last note's pitch, for Glide) */
+ static float body_s[2][3][2];                    /* the bowed body's three resonators a side: band, low */
+-static int16_t ks[NLEAD][KS_N] EN_POOL;          /* the strings, as 16-bit samples (x 16384) */
++static int16_t ks[NLEAD + TH_PARTS_KS][KS_N] EN_POOL;   /* the strings: the player's lead voices, then the themes' two parts */
++static int ks_base;                              /* the row of ks[] a voice array starts at: 0 the lead, NLEAD + p a theme part */          /* the strings, as 16-bit samples (x 16384) */
+ static const struct {
+     uint8_t kind, legato, body;                  /* legato: one voice, gliding (with Glide); body: 1 violin, 2 cello */
+     int8_t oct;
+@@ -5183,12 +5185,12 @@
+                     rp += (float)KS_N;
+                 r0 = (int)rp;
+                 fr = rp - (float)r0;
+-                a = (float)ks[i][r0 & (KS_N - 1)] * (1.0f / 16384.0f);
+-                b2 = (float)ks[i][(r0 + 1) & (KS_N - 1)] * (1.0f / 16384.0f);
++                a = (float)ks[ks_base + i][r0 & (KS_N - 1)] * (1.0f / 16384.0f);
++                b2 = (float)ks[ks_base + i][(r0 + 1) & (KS_N - 1)] * (1.0f / 16384.0f);
+                 x = a + (b2 - a) * fr;           /* the string, a period ago (between two samples) */
+                 v->kslp += (x - v->kslp) * fm_minf(0.6f + 0.35f * lead_tone + LEADS[sd].breath, 0.98f);   /* a gentle
+                                                                                          * low-pass in the loop */
+-                ks[i][v->ksw & (KS_N - 1)] = (int16_t)(fm_clampf((v->kslp + x) * ksg, -1.99f, 1.99f) * 16384.0f);
++                ks[ks_base + i][v->ksw & (KS_N - 1)] = (int16_t)(fm_clampf((v->kslp + x) * ksg, -1.99f, 1.99f) * 16384.0f);
+                 v->ksw = (v->ksw + 1) & (KS_N - 1);
+                 bhp += (x - bhp) * 0.004f;       /* (its DC, out: ~28 Hz) */
+                 x = (x - bhp) * 3.9f;
+@@ -5274,7 +5276,7 @@
+         v->att = att, v->idx = fm_flush(idx), v->idx2 = fm_flush(idx2), v->rel = rel, v->inc = inc;
+         v->blp = fm_flush(blp), v->bhp = fm_flush(bhp), v->chiff = fm_flush(chiff), v->kslp = fm_flush(v->kslp);
+         if (kind == LK_STRING) {                 /* the string: done once it has died away */
+-            int e = ks[i][(v->ksw - 1) & (KS_N - 1)], e2 = ks[i][(v->ksw - 7) & (KS_N - 1)];
++            int e = ks[ks_base + i][(v->ksw - 1) & (KS_N - 1)], e2 = ks[ks_base + i][(v->ksw - 7) & (KS_N - 1)];
+             if (v->vt > 0.2f && (e < 0 ? -e : e) + (e2 < 0 ? -e2 : e2) < 7)
+                 amp = 0.0f;
+         }
+@@ -5345,7 +5347,7 @@
+         note -= 12;
+     while (note < 28)
+         note += 12;
+-    if (v->on && v->held) {                      /* legato: the bow (the breath) carries on to the next note */
++    if (v->on && v->held && LEADS[sd].kind != LK_STRING) {   /* legato: the bow (the breath) carries on to the next note */
+         midi(0x86 + (uint32_t)p, v->note, 0);
+         v->inc_t = mtof((float)note) * (1.0f / EN_SR);
+         v->note = (uint8_t)note;
+@@ -5371,6 +5373,8 @@
+         v->idx2 = (0.4f + 1.2f * tn) * fv * (1.0f / FM_TWO_PI);
+     }
+     v->rel = 1.0f;
++    if (LEADS[sd].kind == LK_STRING)
++        ks_pluck(v, NLEAD + p, v->inc * EN_SR, fv);   /* a theme on a plucked string: its own string, plucked each note */
+     midi(0x96 + (uint32_t)p, (uint32_t)note, (uint32_t)vel);
+ }
+ 
+@@ -5397,8 +5401,8 @@
+             t++;
+         if (*t >= '0' && *t <= '9')
+             sd = *t++ - '0';
+-        if (sd >= EN_NLEAD || LEADS[sd].kind == LK_STRING)
+-            sd = 2;                              /* (the flute: never a plucked string here) */
++        if (sd >= EN_NLEAD)
++            sd = 2;                              /* (a plucked string too: its own string, ks[NLEAD + p]) */
+         th_snd[p] = (uint8_t)sd;
+         if (*t == ';')
+             t++;
+@@ -5504,8 +5508,9 @@
+     lv_rs = (float)par[P_OSSPACE] * 0.0075f;
+     lv_es = (float)par[P_OSECHO] * 0.01f;
+     for (p = 0; p < TH_PARTS; p++)
+-        if (thv[p].on)
++        if (thv[p].on && (ks_base = NLEAD + p, 1))
+             render_lead_v(n, &thv[p], 1, th_snd[p], (float)par[P_OSLEVEL] * 0.0119f, 0.035f, th_body[p], cr);
++    ks_base = 0;
+     lead_tone = tone;
+     lv_rs = 0.3f;
+     lv_es = 0.33f;
