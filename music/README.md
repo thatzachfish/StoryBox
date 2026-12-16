@@ -19,4 +19,6 @@ and prints the measurement table and the kit-difference matrix. This is the acce
 Without librosa the table is skipped; `kitmatrix.py` (numpy only, the same measure as `measure.py --kits`, every drum sound)
 still prints the matrix and brief 001's pass / fail.
 
+Zach's notes on the sounds from his design review (one-shots, punch-ins, bass, effects): [refs/design-review-2026-12-15.md](refs/design-review-2026-12-15.md).
+
 References: [refs/instrument-check-2026-12-14.md](refs/instrument-check-2026-12-14.md) — every sound's rating and measurements.
