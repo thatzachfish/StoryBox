@@ -19,6 +19,32 @@ and prints the measurement table and the kit-difference matrix. This is the acce
 Without librosa the table is skipped; `kitmatrix.py` (numpy only, the same measure as `measure.py --kits`, every drum sound)
 still prints the matrix and brief 001's pass / fail.
 
+## Zach's requests for the music Claude (2026-12-15)
+
+Asked for in his design review and in chat with the firmware Claude. Each wants a brief from you; the firmware Claude builds.
+His own words are in [refs/design-review-2026-12-15.md](refs/design-review-2026-12-15.md).
+
+1. **Punch-in effects, more of them.** "I wish for MORE from the punch-in effects... maybe we can get some more inspiration
+   from the KO-33" (Teenage Engineering's PO-33 K.O!: loop 16 / 12 / short / shorter, unison, octave up and down,
+   stutter, scratch, 6/8, retrigger, reverse). The firmware Claude's plan: each of the four buttons holds a few effects,
+   picked by knob 1, Amount on knob 2, everything else set to musical values you choose (he sets Glitch's Vary and Pitch
+   once and never again; Shuffle's Reverse "sometimes makes it sound bad"). Keep Throw / Cloud (his favourite). The
+   Filter's sweep moves to the PRESETS knob in Story (a DJ filter always there), so ENV is free for a new effect.
+   Wanted from you: the list of effects per button, and what each should sound like.
+2. **One-shots.** "I wish the one-shots sounded better", "a little musical rework". Their own page is going: their
+   level will follow the story's, so set each one's level by ear.
+3. **Bass.** He keeps turning it up: louder overall, and "go over the bass sounds carefully". Fifth is going (fixed at a
+   good value: yours to pick).
+4. **Story effects.** Shimmer: "a redo, it doesn't always sound great". Drive and Punch are going (not distinct); say if
+   either is worth saving inside a sound instead.
+5. **Groove effects.** The lanes' Echo and Space "don't sound like much", Grit "doesn't sound very good"; the
+   whole-groove Pump, Filter, Reverb, Echo: "not much distinctness". The plan keeps Space (as each lane's knob 4) and
+   Wobble per lane, and Filter, Pump and Swing for the whole groove: make each clearly audible; say what else is worth it.
+6. **Nature sounds (a new page).** Surf stays; new: Rain (drizzle to downpour), Night (crickets, bugs, a frog now and
+   then: a forest at night), Thunder (a distant roll now and then, a nearer crack sometimes). Synthesised, not samples;
+   each one a level knob.
+7. **Pad**: Bright is going (fixed at a good value: yours to pick).
+
 Zach's notes on the sounds from his design review (one-shots, punch-ins, bass, effects): [refs/design-review-2026-12-15.md](refs/design-review-2026-12-15.md).
 
 References: [refs/instrument-check-2026-12-14.md](refs/instrument-check-2026-12-14.md) — every sound's rating and measurements.
