@@ -1008,8 +1008,8 @@ static const uint8_t G_PAL0[] = {0, 1, 2, 3, 109, 107, 102};          /* Pad: Rh
 static const uint8_t G_PAL1[] = {0, 1, 2, 3, 5, 6, 7, 104, 105, 106}; /* Keys: Bells Kalimba Marimba Vibes Glass Felt piano
                                                   * Koto, Clav DX EP Wurli */
 static const uint8_t G_PAL2[] = {0, 1, 2, 3, 5, 108, 101};            /* Bass: Round Upright Synth Sub Thump, Reese Square */
-static const uint8_t G_PAL4[] = {2, 3, 5, 7, 103, 104, 105, 106, 107}; /* Lead: Flute Guitar Violin Slide, Whine Clav
-                                                                         * DX EP Wurli Brass (0.10.19) */
+static const uint8_t G_PAL4[] = {2, 3, 4, 8, 5, 7, 103, 104, 105, 106, 107};   /* Lead: Flute Guitar Rhodes Piano
+                                                  * (0.10.25) Violin Slide, Whine Clav DX EP Wurli Brass (0.10.19) */
 static int g_pal_n(int l);
 static const uint8_t *g_pal(int l, int *n)
 {

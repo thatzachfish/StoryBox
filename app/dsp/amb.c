@@ -656,7 +656,7 @@ void en_gquant_lane(int lane, int q) { post(C_GQ, (lane & 7) + 1, q); }
 void en_gset(int lane, int what, int v) { post(C_GSET, (lane & 7) | (what & 15) << 3, v); }
 const char *const EN_MEL_NAME[EN_NMEL] = {"Bells", "Kalimba", "Marimba", "Vibes", "Guitar", "Glass", "Felt piano", "Koto"};   /* (0.8.19: Slide,
                                                   * Music box, Banjo became Guitar, Felt piano, Koto) */
-const char *const EN_LEAD_NAME[EN_NLEAD] = {"Kalimba", "Bell", "Flute", "Guitar", "Rhodes", "Violin", "Cello", "Slide"};
+const char *const EN_LEAD_NAME[EN_NLEAD] = {"Kalimba", "Bell", "Flute", "Guitar", "Rhodes", "Violin", "Cello", "Slide", "Piano"};
 void en_breakdown(int on) { post(C_BREAK, on ? 1 : 0, 0); }
 void en_drum_solo(int on) { post(C_DSOLO, on ? 1 : 0, 0); }
 void en_sting(int piece, int k)
@@ -707,7 +707,8 @@ void en_presence(int p)
 }
 /* (brief 002) the level match, with Presence on: each sound as loud as the others in its role (the instrument check's
  * loudness, within 1.5 dB); with Presence off, all 1 (the sound before) */
-static const float LEAD_FIX[8] = {2.5f, 1.35f, 1.35f, 1.0f, 1.0f, 0.78f, 0.95f, 1.0f};   /* Kalimba Bell Flute Guitar Rhodes Violin Cello Slide */
+static const float LEAD_FIX[EN_NLEAD] = {2.5f, 1.35f, 1.35f, 1.0f, 1.0f, 0.78f, 0.95f, 1.0f, 1.0f};   /* Kalimba Bell Flute Guitar Rhodes Violin Cello Slide
+                                                  * Piano */
 static const float MEL_FIX[8] = {1.1f, 1.5f, 1.95f, 1.4f, 1.45f, 1.3f, 1.0f, 0.78f};    /* Bells Kalimba Marimba Vibes Guitar Glass Felt Koto */
 static const float PAD_FIX[4] = {1.0f, 1.4f, 0.68f, 1.0f};                               /* Rhodes Voices Strings Organ */
 static const float SYN_FIX[10] = {1.0f, 0.85f, 1.0f, 1.25f, 1.0f, 0.8f, 0.92f, 0.92f, 1.0f, 0.75f};   /* (-, Square ..
@@ -4632,6 +4633,10 @@ static const struct {
     {LK_BOWED, 0, 1, 0, 1.0f, 1.9f, 60.0f, 0.0f, 0.16f, 1.2f, 0.0065f, 0.03f, 0.0018f, 1.25f},  /* violin (a slower release) */
     {LK_BOWED, 0, 2, -1, 1.0f, 1.8f, 60.0f, 0.0f, 0.24f, 1.2f, 0.0055f, 0.025f, 0.0015f, 1.35f}, /* cello */
     {LK_STRING, 1, 0, 0, 1.0f, 0.0f, 0.0f, 10.0f, 0.001f, 0.25f, 0.0075f, 0.0f, 0.0f, 1.0f},  /* slide guitar: long (quieter) */
+    {LK_PIANO, 0, 1, 0, 1.0f, 2.0f, 2.5f, 3.2f, 0.001f, 0.35f, 0.0f, 0.0012f, 0.0016f, 1.0f},  /* (0.10.25) Piano: the Rhodes'
+                                                  * voice made acoustic (body 1): brighter struck, its brightness
+                                                  * falling away fast, a hammer's knock, two strings a hair apart; no
+                                                  * tine clang, no tremolo; a quicker damper */
 };
 /* the bodies' resonances: Hz, Q, gain; and how much of the string goes straight through */
 static const float BODY[2][3][3] = {
@@ -4792,6 +4797,9 @@ static void call_on(int key, int vel)
     if (ans_state)
         ans_stop();                              /* the player again: the answer gives way */
     imp_rest = 4;                                /* (and the improvising waits) */
+    if (ts == 2 && !en_playing)                  /* (0.10.25) stopped by PLAY's tape, the ring held silent: let it go, so
+                                                  * the lead is heard while the story rests (back in 30 ms) */
+        tape_play(-1);
     if (ans_amt > 0.0f) {
         if (call_n && !call_held && smp - call_last > (uint32_t)(EN_SR * 4.0f))
             call_n = 0;                          /* a long rest: a new phrase */
@@ -5181,8 +5189,9 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
 {
     float *const Ol = cr ? c2l : mixl, *const Or = cr ? c2r : mixr, *const Ors = cr ? c2rs : rsend, *const Oes = cr ? c2es : esend;
     int i, kind = LEADS[sd].kind;
-    const float g = vol * 0.4f * LEADS[sd].gain * (pres ? LEAD_FIX[sd & 7] : 1.0f), dt = 1.0f + LEADS[sd].detune;
-    const int body = kind == LK_BOWED ? LEADS[sd].body : 0;
+    const float g = vol * 0.4f * LEADS[sd].gain * (pres ? LEAD_FIX[sd] : 1.0f), dt = 1.0f + LEADS[sd].detune;
+    const int body = kind == LK_BOWED ? LEADS[sd].body : 0, acoustic = kind == LK_PIANO && LEADS[sd].body;   /* (0.10.25)
+                                                  * the Piano */
     static float bodl[BLK], bodr[BLK];
     float trem;
     uint32_t j0;
@@ -5256,13 +5265,15 @@ static void render_lead_v(uint32_t n, lead_t *vs, int nv, int sd, float vol, flo
                 m = sine(mph) * (idx * 0.25f + idx * 0.75f * amp2);   /* the body's index falls to a quarter */
                 x = sine(cph + m + 4.0f);
                 xr = sine(cph2 + m + 4.0f);
-                l = 0.5f + trem, r = 0.5f - trem;
-                {                                /* the tine: a short bright clang, an octave and a half of overtones */
-                    float t = sine(cph + sine(mph2) * idx2 + 4.0f) * amp2 * 0.35f;
+                if (!acoustic)
+                    l = 0.5f + trem, r = 0.5f - trem;
+                {                                /* the tine: a short bright clang, an octave and a half of overtones (the
+                                                  * Piano: the hammer's bright edge instead, on the 4th harmonic, softer) */
+                    float t = sine(cph + sine(mph2) * idx2 + 4.0f) * amp2 * (acoustic ? 0.2f : 0.35f);
                     x += t;
                     xr += t;
                 }
-                mph2 += pi * 14.0f;
+                mph2 += pi * (acoustic ? 4.0f : 14.0f);
                 if (mph2 >= 1.0f)
                     mph2 -= (float)(int)mph2;
                 idx2 *= tdec;

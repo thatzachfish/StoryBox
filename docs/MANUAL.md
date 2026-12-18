@@ -633,6 +633,13 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### The lead while stopped, and a Piano (0.10.25)
+
+In Lead (EDIT), the keys play the lead even after PLAY has stopped the story: the first note lets go of the stopped
+tape, so it is heard at once. There is a new lead sound, **Piano**: the Rhodes' voice made acoustic (struck brighter,
+a hammer's knock, no tine and no tremolo). It is the Lead page's last sound in Story, and Groove's Lead lane now has
+**Rhodes** and **Piano** after Guitar.
+
 ### Brighter, and level (0.10.24)
 
 Everything is brighter and clearer (the music Claude's Presence pass): the pad opens up (a Rhodes with its bark, strings
