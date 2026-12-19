@@ -62,7 +62,7 @@ static const char *const SY_PI_NAME[SY_NPI] = {"Throw", "Cloud", "Filter", "Glit
 static const uint8_t SY_PI_FX[SY_NPI] = {FX_FILTER, FX_FILTER, FX_REVERSE, FX_SCATTER, FX_STUTTER};
 #define SY_NSLOT 8
 #define SY_SLOT_B (3 + SY_NP)                    /* a slot: used, sound, octave + 8, every knob */
-#define SY_UNDO 8
+#define SY_UNDO 4
 
 static struct {
     uint8_t snd, sec, list, card, hold, smode, confirm, keyused, saved, slot, pi, pi_latch, pi_on;
@@ -72,13 +72,10 @@ static struct {
     uint8_t key[NKEYS];                          /* the note each key sent (+1), for its release */
     uint8_t latched[NKEYS];                      /* Hold: the keys let go whose notes still sound (+1) */
     uint8_t undo[SY_UNDO][SY_NOWN], nundo;       /* Surprise me's: the sound before each */
-    uint8_t slots[SY_NSLOT][SY_SLOT_B];
-    uint8_t midi_on[128];                        /* (MIDI in: its notes sounding) */
+    uint8_t midi_on[16];                         /* (MIDI in: its notes sounding, a bit each) */
     uint8_t was_fltype, inited;
     uint32_t home_t, edit_t, seq_t, seq_up_t, glo_t, tap_t[5];
     uint8_t ntap;
-    int16_t story[P_NPARAMS], ownp[P_NPARAMS];
-    uint8_t ownp_set;
     uint32_t sig_card;
 } sy;
 
@@ -156,10 +153,10 @@ static void sy_keys_off(void)                    /* every note let go: the keys,
         sy.key[i] = sy.latched[i] = 0;
     }
     for (i = 0; i < 128; i++)
-        if (sy.midi_on[i]) {
+        if (sy.midi_on[i >> 3] >> (i & 7) & 1u)
             en_gnote(EN_GL_LEAD, i, 0, 0);
-            sy.midi_on[i] = 0;
-        }
+    for (i = 0; i < 16; i++)
+        sy.midi_on[i] = 0;
 }
 static void sy_engine(void)                      /* the sound's engine: a synth, or a lead instrument; one note or chords */
 {
@@ -266,35 +263,28 @@ static void sy_section(int s)
 /* ------------------------------------------------------------------ the saves --- */
 /* eight slots, on the white keys F3 .. F4 (as Groove's): SAVE + a key saves the sound there (a second press replaces
  * another), HOME + a key loads it. All eight in one store object */
-static void sy_slots_read(void)
+static int sy_slots_load(uint8_t *b)            /* all eight from the store (not kept in RAM: the FM-1 has
+                                                  * little to spare); 0: none saved yet */
 {
-    uint8_t b[4 + SY_NSLOT * SY_SLOT_B];
-    int n = plat_store_load(OBJ_SY, b, sizeof b), k;
-    sy.saved = 0;
-    if (n < (int)sizeof b || b[0] != 'S' || b[1] != 'Y' || b[2] != 'N' || b[3] != (uint8_t)SY_NP)
-        return;
-    for (k = 0; k < SY_NSLOT; k++) {
-        int i;
-        for (i = 0; i < SY_SLOT_B; i++)
-            sy.slots[k][i] = b[4 + k * SY_SLOT_B + i];
-        if (sy.slots[k][0] == 1)
-            sy.saved |= (uint8_t)(1u << k);
-    }
+    const int n = plat_store_load(OBJ_SY, b, 4 + SY_NSLOT * SY_SLOT_B);
+    return n >= 4 + SY_NSLOT * SY_SLOT_B && b[0] == 'S' && b[1] == 'Y' && b[2] == 'N' && b[3] == (uint8_t)SY_NP;
 }
-static int sy_slots_write(void)
+static void sy_slots_read(void)                  /* which are saved */
 {
     uint8_t b[4 + SY_NSLOT * SY_SLOT_B];
-    int k, i;
-    b[0] = 'S', b[1] = 'Y', b[2] = 'N', b[3] = (uint8_t)SY_NP;
+    int k;
+    sy.saved = 0;
+    if (!sy_slots_load(b))
+        return;
     for (k = 0; k < SY_NSLOT; k++)
-        for (i = 0; i < SY_SLOT_B; i++)
-            b[4 + k * SY_SLOT_B + i] = sy.slots[k][i];
-    return plat_store_save(OBJ_SY, b, sizeof b);
+        if (b[4 + k * SY_SLOT_B] == 1)
+            sy.saved |= (uint8_t)(1u << k);
 }
 static void sy_slot_key(int slot)
 {
     static const char *const NUM[8] = {"1", "2", "3", "4", "5", "6", "7", "8"};
     const int saved = sy.saved >> slot & 1u;
+    uint8_t b[4 + SY_NSLOT * SY_SLOT_B], *const sl = b + 4 + slot * SY_SLOT_B;
     int p;
     sy.keyused = 1;
     if (sy.smode == 1) {                         /* SAVE held */
@@ -304,28 +294,32 @@ static void sy_slot_key(int slot)
             return;
         }
         sy.confirm = 0;
-        sy.slots[slot][0] = 1, sy.slots[slot][1] = sy.snd, sy.slots[slot][2] = (uint8_t)(sy.oct + 8);
+        if (!sy_slots_load(b)) {                 /* (the first save: the rest empty) */
+            for (p = 0; p < (int)sizeof b; p++)
+                b[p] = 0;
+            b[0] = 'S', b[1] = 'Y', b[2] = 'N', b[3] = (uint8_t)SY_NP;
+        }
+        sl[0] = 1, sl[1] = sy.snd, sl[2] = (uint8_t)(sy.oct + 8);
         for (p = 0; p < SY_NP; p++)
-            sy.slots[slot][3 + p] = sy.v[p];
-        if (sy_slots_write() == 0) {
+            sl[3 + p] = sy.v[p];
+        if (plat_store_save(OBJ_SY, b, sizeof b) == 0) {
             sy.saved |= (uint8_t)(1u << slot);
             sy.slot = (uint8_t)(slot + 1);
             say(NUM[slot], "SAVED");
         } else {
-            sy.slots[slot][0] = saved ? 1 : 0;
             say(NUM[slot], "COULDN'T SAVE");
         }
     } else {                                     /* HOME held */
-        if (!saved) {
+        if (!saved || !sy_slots_load(b)) {
             say(NUM[slot], "EMPTY");
             return;
         }
         sy.confirm = 0;
-        sy_sound(sy.slots[slot][1] < SY_NSND ? sy.slots[slot][1] : 0);
-        sy.oct = (int8_t)(sy.slots[slot][2] - 8);
+        sy_sound(sl[1] < SY_NSND ? sl[1] : 0);
+        sy.oct = (int8_t)(sl[2] - 8);
         sy.oct = sy.oct < -3 ? -3 : sy.oct > 3 ? 3 : sy.oct;
         for (p = 0; p < SY_NP; p++) {
-            int v = sy.slots[slot][3 + p];
+            int v = sl[3 + p];
             v = v < SY_LO[p] ? SY_LO[p] : v > SY_HI[p] ? SY_HI[p] : v;
             sy.v[p] = (uint8_t)v;
         }
@@ -360,20 +354,21 @@ static void sy_enter(void)
     en_fx(0);
     sy.pi_on = sy.pi_latch = 0;
     ui.g_was = en_playing;
-    for (p = 0; p < P_NPARAMS; p++)              /* its own settings, as Groove's: the story's put aside */
-        sy.story[p] = proj.par[p];
-    if (!sy.ownp_set) {
+    for (p = 0; p < P_NPARAMS; p++)              /* its own settings, as Groove's: the story's put aside (in Groove's
+                                                  * place for it: the two are never on at once) */
+        g_story[p] = proj.par[p];
+    {                                            /* the rest at their starts; Synth's own knobs then sent over them */
+        int16_t own[P_NPARAMS];
         static const int16_t OWN[][2] = {
             {P_ROOT, 0}, {P_MODE, 0}, {P_TENSION, 0}, {P_MOTION, 0}, {P_SURF, 0}, {P_ENERGY, 50},
             {P_PAD, 0}, {P_BELLS, 0}, {P_BASS, 0}, {P_PULSE, 0}, {P_SHIMMER, 0}, {P_MECHO, 0}, {P_DRIVE, 0},
             {P_CRUSH, 0}, {P_SIZE, 55}, {P_SWELL, 30}, {P_LLEVEL, 70}, {P_LOCT, 0}, {P_SWING, 0}};
         for (p = 0; p < P_NPARAMS; p++)
-            sy.ownp[p] = en_param_info(p)->def;
+            own[p] = en_param_info(p)->def;
         for (p = 0; p < (int)(sizeof OWN / sizeof OWN[0]); p++)
-            sy.ownp[OWN[p][0]] = OWN[p][1];
-        sy.ownp_set = 1;
+            own[OWN[p][0]] = OWN[p][1];
+        g_apply(own);
     }
-    g_apply(sy.ownp);
     sy.was_fltype = (uint8_t)proj.par[P_FLTYPE];
     ui.synth = 1;
     sy_slots_read();
@@ -404,9 +399,7 @@ static void sy_leave(void)
     en_fx(0);
     en_synth(0);
     en_groove(0);
-    for (p = 0; p < P_NPARAMS; p++)
-        sy.ownp[p] = proj.par[p];
-    g_apply(sy.story);
+    g_apply(g_story);
     proj.par[P_FLTYPE] = sy.was_fltype;
     en_set(P_FLTYPE, sy.was_fltype);
     /* Groove's Lead lane as Groove left it */
@@ -739,12 +732,12 @@ static void sy_midi(uint32_t st, uint32_t n, uint32_t v)   /* MIDI in: notes on 
         return;
     n &= 127u;
     if (t == 0x90u && v) {
-        if (sy.midi_on[n])
+        if (sy.midi_on[n >> 3] >> (n & 7) & 1u)
             en_gnote(EN_GL_LEAD, (int)n, 0, 0);
-        sy.midi_on[n] = 1;
+        sy.midi_on[n >> 3] |= (uint8_t)(1u << (n & 7));
         en_gnote(EN_GL_LEAD, (int)n, (int)v, 1);
-    } else if (sy.midi_on[n]) {
-        sy.midi_on[n] = 0;
+    } else if (sy.midi_on[n >> 3] >> (n & 7) & 1u) {
+        sy.midi_on[n >> 3] &= (uint8_t)~(1u << (n & 7));
         en_gnote(EN_GL_LEAD, (int)n, 0, 0);
     }
 }
