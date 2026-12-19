@@ -1088,7 +1088,7 @@ static void sy_main(void)
  * coloured by kind (a section's colour, or yellow: one job), then the knobs' and the keys' */
 static void sy_card(void)
 {
-    static const struct { const char *b, *job; int8_t sec; } CB[12] = {
+    static const struct { const char *b, *job; int8_t sec; } SY_CB[12] = {
         {"FX", "Effects", SY_FX}, {"SEL", "Sounds", -1}, {"ENV", "Envelope", SY_ENV}, {"LFO", "Wobble", SY_LFO},
         {"EDIT", "Surprise", -1}, {"GLO", "Setup", SY_SETUP}, {"HOME", "Tone", SY_TONE}, {"SAVE", "Save slot", -1},
         {"ARP", "Arp", SY_ARP}, {"SEQ", "Throw", -1}, {"PLAY", "Tape stop", -1}, {"REC", "Hold", -1}};
@@ -1102,11 +1102,11 @@ static void sy_card(void)
             cv_text(8, 1, &FONT_XS, "SYNTH . CONTROLS", K_ACC);
             for (i = 0; i < 12; i++) {           /* (the panel's two rows of six, read left to right, in rows of four) */
                 const int32_t x = 2 + (i % 4) * 59, y = 17 + (i / 4) * 34;
-                const uint16_t c = CB[i].sec >= 0 ? (CB[i].sec == SY_SETUP ? K_ACC : sy_sec_col(CB[i].sec)) : K_ACC;
+                const uint16_t c = SY_CB[i].sec >= 0 ? (SY_CB[i].sec == SY_SETUP ? K_ACC : sy_sec_col(SY_CB[i].sec)) : K_ACC;
                 cv_round(x, y, 57, 32, 4, K_PANEL);
                 cv_rect(x + 3, y + 29, 51, 2, c);
-                text_c(x + 28, y + 1, &FONT_XS, CB[i].b, c);
-                text_c(x + 28, y + 14, &FONT_XS, i == 9 ? SY_PI_NAME[sy.pi] : CB[i].job, K_TEXT);
+                text_c(x + 28, y + 1, &FONT_XS, SY_CB[i].b, c);
+                text_c(x + 28, y + 14, &FONT_XS, i == 9 ? SY_PI_NAME[sy.pi] : SY_CB[i].job, K_TEXT);
             }
         } else {
             int32_t x;
