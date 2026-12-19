@@ -3,23 +3,26 @@
  * draw_main): its panel, its screens, its saves. The sound is Groove's engine with no loops (amb.h, en_synth): the Lead
  * lane alone.
  *
- *   ALGORITHM  Cutoff                  PRESETS  the sound (14, in three families)   OCT- / OCT+  the octave
+ *   ALGORITHM  Cutoff        SELECT or PRESETS  the sound (14, in three families)   OCT- / OCT+  the octave
  *   HOME       Tone (held: the controls card; + a key: load that slot)
  *   ENV        Envelope    LFO  Wobble    ARP  Arp    FX  Effects    GLO  Setup (twice: the modes)
  *   SEL        the sounds' list        REC  Hold        PLAY  tape stop        EDIT  Surprise me (held: undo)
- *   SEQ        the punch-in: held, on; a tap, the next one; a double tap latches        SAVE + a key: save there
+ *   SEQ        Punch-in (0.10.27): a tap opens its page (knob 1 the effect, 2-4 its own), there a tap: on / off;
+ *              held anywhere: on while held                                         SAVE + a key: save there
  *
- * No pages: SELECT does nothing. The keys always play their own notes; Scale only lights them. */
+ * The keys always play their own notes; Scale only lights them. */
 
-enum { SY_TONE, SY_ENV, SY_LFO, SY_ARP, SY_FX, SY_SETUP, SY_NSEC };
+enum { SY_TONE, SY_ENV, SY_LFO, SY_ARP, SY_FX, SY_SETUP, SY_PUNCH, SY_NSEC };   /* (0.10.27: SEQ's Punch-in) */
 /* the knobs: the first nine each sound's own (kept per sound while the FM-1 is on), the rest shared */
 enum { SY_CUT, SY_SHAPE, SY_RES, SY_FENV, SY_GLIDE, SY_ATT, SY_DEC, SY_SUS, SY_REL, SY_NOWN = SY_REL + 1,
        SY_LSPD = SY_NOWN, SY_LDEP, SY_LTGT, SY_LWAV, SY_APAT, SY_ARATE, SY_AOCT, SY_AGATE,
        SY_DRIVE, SY_ECHO, SY_ETIME, SY_REVERB, SY_SCALE, SY_KEY, SY_CH, SY_TEMPO, SY_NP };
 static const uint8_t SY_SEC_K[SY_NSEC][4] = {
     {SY_SHAPE, SY_RES, SY_FENV, SY_GLIDE}, {SY_ATT, SY_DEC, SY_SUS, SY_REL}, {SY_LSPD, SY_LDEP, SY_LTGT, SY_LWAV},
-    {SY_APAT, SY_ARATE, SY_AOCT, SY_AGATE}, {SY_DRIVE, SY_ECHO, SY_ETIME, SY_REVERB}, {SY_SCALE, SY_KEY, SY_CH, SY_TEMPO}};
-static const char *const SY_SEC_NAME[SY_NSEC] = {"TONE", "ENVELOPE", "WOBBLE", "ARP", "EFFECTS", "SETUP"};
+    {SY_APAT, SY_ARATE, SY_AOCT, SY_AGATE}, {SY_DRIVE, SY_ECHO, SY_ETIME, SY_REVERB}, {SY_SCALE, SY_KEY, SY_CH, SY_TEMPO},
+    {0, 0, 0, 0}};                               /* (Punch-in: its own, sy_pk) */
+static const char *const SY_SEC_NAME[SY_NSEC] = {"TONE", "ENVELOPE", "WOBBLE", "ARP", "EFFECTS", "SETUP",
+                                                       "PUNCH-IN"};
 static const char *const SY_K_NAME[SY_NP] = {"Cutoff", "Shape", "Res", "Filter env", "Glide", "Attack", "Decay",
                                              "Sustain", "Release", "Speed", "Depth", "Target", "Wave", "Pattern",
                                              "Speed", "Octaves", "Length", "Drive", "Echo", "Echo time", "Reverb",
@@ -60,6 +63,19 @@ static const uint8_t SY_SCALE_MODE[10] = {0, MODE_IONIAN, MODE_AEOLIAN, MODE_DOR
 #define SY_NPI 5
 static const char *const SY_PI_NAME[SY_NPI] = {"Throw", "Cloud", "Filter", "Glitch", "Shuffle"};
 static const uint8_t SY_PI_FX[SY_NPI] = {FX_FILTER, FX_FILTER, FX_REVERSE, FX_SCATTER, FX_STUTTER};
+/* (0.10.27) each one's three knobs on the Punch-in page (knob 1 picks the effect), as StoryBox's own pages have them */
+static const uint8_t SY_PI_P[SY_NPI][3] = {{P_FLRES, P_FLCUT, P_FLSWEEP}, {P_FLRES, P_FLCUT, P_FLSWEEP},
+                                           {P_RVMIX, P_HVSHIM, P_HVWIDTH}, {P_SCMIX, P_SCPITCH, P_SCSPREAD},
+                                           {P_STMIX, P_STLEN, P_STRATE}};
+static const char *const SY_PI_K[SY_NPI][3] = {{"Amount", "Tone", "Time"}, {"Amount", "Tone", "Time"},
+                                              {"Depth", "Res", "Time"}, {"Amount", "Size", "Vary"},
+                                              {"Amount", "Size", "Vary"}};
+static const char *const SY_PI_SAYS[SY_NPI] = {"a low-pass sweep, thrown down", "a high-pass, lifting into air",
+                                               "a resonant sweep", "the sound chopped and scattered",
+                                               "the beat's slices shuffled"};
+/* the twelve kept between visits (the rest of Synth's settings start fresh each time) */
+static const uint8_t SY_PI_KEEP[12] = {P_FLRES, P_FLCUT, P_FLSWEEP, P_RVMIX, P_HVSHIM, P_HVWIDTH, P_SCMIX, P_SCPITCH,
+                                       P_SCSPREAD, P_STMIX, P_STLEN, P_STRATE};
 #define SY_NSLOT 8
 #define SY_SLOT_B (3 + SY_NP)                    /* a slot: used, sound, octave + 8, every knob */
 #define SY_UNDO 4
@@ -75,7 +91,8 @@ static struct {
     uint8_t midi_on[16];                         /* (MIDI in: its notes sounding, a bit each) */
     uint8_t was_fltype, inited;
     uint32_t home_t, edit_t, seq_t, seq_up_t, glo_t, tap_t[5];
-    uint8_t ntap;
+    uint8_t ntap, pi_kept;
+    int16_t pi_keep[12];                         /* (the Punch-in's knobs, between visits) */
     uint32_t sig_card;
 } sy;
 
@@ -84,7 +101,7 @@ static void sy_card(void);
 static uint16_t sy_sec_col(int s)
 {
     return s == SY_TONE ? K_BELL : s == SY_ENV ? K_PULSE : s == SY_LFO ? K_PAD : s == SY_ARP ? K_BASS :
-           s == SY_FX ? K_ALERT : K_ACC;
+           s == SY_FX ? K_ALERT : s == SY_PUNCH ? K_PAD : K_ACC;
 }
 static uint16_t sy_col(void) { return sy_sec_col(sy.sec); }
 static uint16_t sy_fam_col(int f) { return f == SYF_LEAD ? K_BELL : f == SYF_KEYS ? K_BASS : K_PULSE; }
@@ -186,9 +203,12 @@ static void sy_sound(int s)                      /* a sound picked: its own knob
 
 /* ------------------------------------------------------------------ the knobs --- */
 static int sy_kp(int i) { return SY_SEC_K[sy.sec < SY_NSEC ? sy.sec : 0][i & 3]; }
+static int sy_pk(int i) { return SY_PI_P[sy.pi < SY_NPI ? sy.pi : 0][(i - 1) % 3]; }   /* Punch-in's knobs 2-4 */
 static int sy_kget(int i)
 {
     const int p = sy_kp(i);
+    if (sy.sec == SY_PUNCH)
+        return i == 0 ? sy.pi : knob_get(sy_pk(i));
     if (p == SY_TEMPO && en_s_bpm)
         return en_s_bpm;
     return sy.v[p];
@@ -196,12 +216,38 @@ static int sy_kget(int i)
 static void sy_krange(int i, int *lo, int *hi)
 {
     const int p = sy_kp(i);
+    if (sy.sec == SY_PUNCH) {
+        if (i == 0)
+            *lo = 0, *hi = SY_NPI - 1;
+        else
+            knob_range(sy_pk(i), lo, hi);
+        return;
+    }
     *lo = SY_LO[p];
     *hi = SY_HI[p];
 }
+static void sy_pi(int on);
+static void sy_knobs(void);
 static void sy_kset(int i, int v)
 {
     const int p = sy_kp(i);
+    if (sy.sec == SY_PUNCH) {
+        if (i) {
+            knob_set(sy_pk(i), v);
+            return;
+        }
+        v = v < 0 ? 0 : v >= SY_NPI ? SY_NPI - 1 : v;
+        if (v != sy.pi) {                        /* another effect: if one is on, the new one takes its place */
+            const int on = sy.pi_on;
+            if (on)
+                sy_pi(0);
+            sy.pi = (uint8_t)v;
+            if (on)
+                sy_pi(1);
+            sy_knobs();
+        }
+        return;
+    }
     v = v < SY_LO[p] ? SY_LO[p] : v > SY_HI[p] ? SY_HI[p] : v;
     if (p == SY_TEMPO && en_s_bpm)
         return;                                  /* (following the clock: its tempo) */
@@ -219,6 +265,13 @@ static void sy_ktext(int i, char *b)
     static const char *const RATE[EN_S_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
     const int p = sy_kp(i), v = sy_kget(i);
     const char *s = 0;
+    if (sy.sec == SY_PUNCH) {
+        if (i == 0)
+            cpy(b, SY_PI_NAME[v < SY_NPI ? v : 0]);
+        else
+            knob_text(sy_pk(i), b);
+        return;
+    }
     if (!sy_own_k(p))
         s = "-";
     else if (p == SY_LSPD)
@@ -250,14 +303,15 @@ static void sy_knobs(void)                       /* the knobs' names: the sectio
 {
     int i;
     for (i = 0; i < 4; i++)
-        KNOB_LABEL[V_SYNTH][i] = SY_K_NAME[sy_kp(i)];
+        KNOB_LABEL[V_SYNTH][i] = sy.sec == SY_PUNCH ? (i ? SY_PI_K[sy.pi < SY_NPI ? sy.pi : 0][i - 1] : "Effect")
+                                                    : SY_K_NAME[sy_kp(i)];
 }
 static void sy_section(int s)
 {
     sy.sec = (uint8_t)s;
     sy.list = 0;
     sy_knobs();
-    say(SY_SEC_NAME[s], s == SY_SETUP ? "EDIT: TAP THE TEMPO" : 0);
+    say(SY_SEC_NAME[s], s == SY_SETUP ? "EDIT: TAP THE TEMPO" : s == SY_PUNCH ? "TAP SEQ: ON / OFF" : 0);
 }
 
 /* ------------------------------------------------------------------ the saves --- */
@@ -367,6 +421,9 @@ static void sy_enter(void)
             own[p] = en_param_info(p)->def;
         for (p = 0; p < (int)(sizeof OWN / sizeof OWN[0]); p++)
             own[OWN[p][0]] = OWN[p][1];
+        if (sy.pi_kept)                          /* (0.10.27) the Punch-in's knobs as last left */
+            for (p = 0; p < 12; p++)
+                own[SY_PI_KEEP[p]] = sy.pi_keep[p];
         g_apply(own);
     }
     sy.was_fltype = (uint8_t)proj.par[P_FLTYPE];
@@ -399,6 +456,9 @@ static void sy_leave(void)
     en_fx(0);
     en_synth(0);
     en_groove(0);
+    for (p = 0; p < 12; p++)
+        sy.pi_keep[p] = proj.par[SY_PI_KEEP[p]];
+    sy.pi_kept = 1;
     g_apply(g_story);
     proj.par[P_FLTYPE] = sy.was_fltype;
     en_set(P_FLTYPE, sy.was_fltype);
@@ -571,7 +631,7 @@ static void sy_input(uint32_t btn, uint32_t keys)
         case B_SEL:
             if (down) {
                 sy.list = (uint8_t)!sy.list;
-                say(sy.list ? "SOUNDS" : SY_SEC_NAME[sy.sec], sy.list ? "PRESETS PICKS ONE" : 0);
+                say(sy.list ? "SOUNDS" : SY_SEC_NAME[sy.sec], sy.list ? "TURN SELECT TO PICK ONE" : 0);
             }
             break;
         case B_EDIT:                             /* tap: Surprise me; held: undo (Setup: tap the tempo) */
@@ -601,31 +661,30 @@ static void sy_input(uint32_t btn, uint32_t keys)
                 say(go ? "PLAY" : "TAPE STOP", go ? 0 : "A KEY PLAYS AGAIN");
             }
             break;
-        case B_SEQ:                              /* the punch-in: on while held; a tap: the next; a double tap: latched */
+        case B_SEQ:                              /* (0.10.27) the Punch-in: held, on while held (any page); a tap opens
+                                                  * its page, and there turns it on (latched) or off */
             if (down) {
-                if (sy.pi_latch) {
+                sy.seq_t = now;
+                if (sy.pi_latch) {               /* latched: off */
                     sy.pi_latch = 0;
                     sy_pi(0);
-                    ui.btn_used |= m;
+                    sy.seq_t = 0;
+                    if (sy.sec != SY_PUNCH)
+                        sy_section(SY_PUNCH);
                     say(SY_PI_NAME[sy.pi], "OFF");
                     break;
                 }
-                sy.seq_t = now;
                 sy_pi(1);
-            } else {
-                sy_pi(0);
-                if (now - sy.seq_t < 250u) {     /* a tap */
-                    if (now - sy.seq_up_t < 400u) {   /* the second: the one before, latched */
-                        sy.pi = (uint8_t)((sy.pi + SY_NPI - 1) % SY_NPI);
-                        sy.pi_latch = 1;
-                        sy_pi(1);
-                        say(SY_PI_NAME[sy.pi], "LATCHED");
-                        sy.seq_up_t = 0;
-                    } else {
-                        sy.pi = (uint8_t)((sy.pi + 1) % SY_NPI);
-                        say("SEQ", SY_PI_NAME[sy.pi]);
-                        sy.seq_up_t = now;
-                    }
+            } else if (sy.seq_t) {
+                const int tap = now - sy.seq_t < 300u;
+                sy.seq_t = 0;
+                if (tap && sy.sec == SY_PUNCH) {  /* on its page: a tap latches it */
+                    sy.pi_latch = 1;
+                    say(SY_PI_NAME[sy.pi], "ON: TAP SEQ FOR OFF");
+                } else {
+                    sy_pi(0);
+                    if (tap)
+                        sy_section(SY_PUNCH);
                 }
             }
             break;
@@ -701,8 +760,11 @@ static void sy_input(uint32_t btn, uint32_t keys)
             ui.touched = (int8_t)i;
             ui.touch_until = now + 1200u;
         }
-    (void)enc_in(EN_SELECT);                     /* (SELECT: nothing in Synth) */
-    if ((e = enc_in(EN_PRESET)) != 0) {          /* PRESETS: the sound */
+    if ((e = enc_in(EN_SELECT)) == 0)            /* (0.10.27) SELECT, or PRESETS: the sound */
+        e = enc_in(EN_PRESET);
+    else
+        (void)enc_in(EN_PRESET);
+    if (e != 0) {
         int s = sy.snd + (e > 0 ? 1 : -1);
         s = s < 0 ? 0 : s >= SY_NSND ? SY_NSND - 1 : s;
         if (s != sy.snd) {
@@ -745,7 +807,7 @@ static void sy_midi(uint32_t st, uint32_t n, uint32_t v)   /* MIDI in: notes on 
 /* ------------------------------------------------------------------ the lights --- */
 static void sy_leds(void)
 {
-    static const uint8_t SEC_B[SY_NSEC] = {B_HOME, B_ENV, B_LFO, B_ARP, B_FX, B_GLO};
+    static const uint8_t SEC_B[SY_NSEC] = {B_HOME, B_ENV, B_LFO, B_ARP, B_FX, B_GLO, B_SEQ};
     uint32_t b = 1u << SEC_B[sy.sec], k = 0, km = 0, kd, i, db;
     const uint32_t play = 1u << B_PLAY;
     if (en_playing && !en_winding_down)
@@ -1015,6 +1077,24 @@ static void sy_pic_setup(void)
         text_c(120, 84, &FONT_XS, "Scale off: every key lit the same", K_DIM);
     text_c(120, 122, &FONT_XS, sy.v[SY_CH] ? "MIDI in: one channel" : "MIDI in: every channel", K_DIM);
 }
+static void sy_pic_punch(void)                   /* (0.10.27) SEQ: the five, the one picked, and whether it's on */
+{
+    const int k = sy.pi < SY_NPI ? sy.pi : 0;
+    int i;
+    for (i = 0; i < SY_NPI; i++) {
+        const int32_t y = 4 + i * 19;
+        const int here = i == k;
+        if (here)
+            cv_round(6, y, 112, 17, 4, sy.pi_on ? K_PAD : K_PANEL);
+        cv_text(14, y + 2, &FONT_XS, SY_PI_NAME[i], here ? (sy.pi_on ? K_BG : K_PAD) : K_DIM);
+    }
+    text_c(180, 10, &FONT_B, sy.pi_latch ? "ON" : sy.pi_on ? "HELD" : "OFF",
+           sy.pi_on ? K_PAD : K_DIM);
+    text_c(180, 34, &FONT_XS, sy.pi_latch ? "tap SEQ: off" : "tap SEQ: on", K_DIM);
+    text_c(180, 50, &FONT_XS, "hold SEQ: while held", K_DIM);
+    text_c(120, 104, &FONT_XS, SY_PI_SAYS[k], K_TEXT);
+    text_c(120, 122, &FONT_XS, "Knob 1 picks the effect", K_DIM);
+}
 static void sy_pic_list(void)                    /* SEL: the sounds, three families */
 {
     int f, i, r;
@@ -1055,6 +1135,7 @@ static void sy_main(void)
     if (sy.sec == SY_LFO || sy.sec == SY_ARP)    /* (moving) */
         h = hash(h, (uint32_t)en_g_tick / 4u ^ (uint32_t)en_s_arp_step << 20 ^ (uint32_t)(en_s_arp_note + 1) << 26 ^ plat_ms() / 100u);
     h = hash(h, (uint32_t)en_s_bpm);
+    h = hash(h, (uint32_t)sy.pi | (uint32_t)sy.pi_on << 4 | (uint32_t)sy.pi_latch << 5);
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
@@ -1068,6 +1149,7 @@ static void sy_main(void)
         case SY_LFO: sy_pic_lfo(); break;
         case SY_ARP: sy_pic_arp(); break;
         case SY_FX: sy_pic_fx(); break;
+        case SY_PUNCH: sy_pic_punch(); break;
         default: sy_pic_setup(); break;
         }
     if (!sy.list && sy.sec == SY_TONE) {         /* the sound's name and family, over the picture */
@@ -1084,7 +1166,7 @@ static void sy_card(void)
     static const struct { const char *b, *job; int8_t sec; } SY_CB[12] = {
         {"FX", "Effects", SY_FX}, {"SEL", "Sounds", -1}, {"ENV", "Envelope", SY_ENV}, {"LFO", "Wobble", SY_LFO},
         {"EDIT", "Surprise", -1}, {"GLO", "Setup", SY_SETUP}, {"HOME", "Tone", SY_TONE}, {"SAVE", "Save slot", -1},
-        {"ARP", "Arp", SY_ARP}, {"SEQ", "Throw", -1}, {"PLAY", "Tape stop", -1}, {"REC", "Hold", -1}};
+        {"ARP", "Arp", SY_ARP}, {"SEQ", "Punch-in", SY_PUNCH}, {"PLAY", "Tape stop", -1}, {"REC", "Hold", -1}};
     int half, i;
     if (sy.sig_card == 1u)
         return;
@@ -1099,7 +1181,7 @@ static void sy_card(void)
                 cv_round(x, y, 57, 32, 4, K_PANEL);
                 cv_rect(x + 3, y + 29, 51, 2, c);
                 text_c(x + 28, y + 1, &FONT_XS, SY_CB[i].b, c);
-                text_c(x + 28, y + 14, &FONT_XS, i == 9 ? SY_PI_NAME[sy.pi] : SY_CB[i].job, K_TEXT);
+                text_c(x + 28, y + 14, &FONT_XS, SY_CB[i].job, K_TEXT);
             }
         } else {
             int32_t x;

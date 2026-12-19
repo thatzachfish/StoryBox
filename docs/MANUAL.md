@@ -465,10 +465,10 @@ Fourteen sounds in three families: **Leads** (one note, gliding: Whine, Saw, Squ
 | FX | Effects: Drive, Echo, Echo time (on the tempo), Reverb |
 | GLO | Setup: Scale, Key, MIDI ch (All or 1-16), **Tempo** (30-160) |
 | EDIT | Surprise: a new take on the sound (again: undo). On Setup: **tap the tempo** |
-| SEL, PRESETS | SEL lists the sounds; PRESETS turns through them |
+| SEL, SELECT, PRESETS | SEL shows the sound list; turning SELECT (or PRESETS) picks the sound, from any page |
 | ALGORITHM | Cutoff, from any page |
 | OCT- / OCT+ | Octave down or up |
-| SEQ | Punch-in: Throw, Cloud, Filter, Glitch, Shuffle (tap: the next one; held: on while held; twice: latched) |
+| SEQ | (0.10.27) Punch-in. A tap opens its page: knob 1 picks the effect (Throw, Cloud, Filter, Glitch, Shuffle), knobs 2-4 shape it. On that page, a tap of SEQ turns it on and leaves it on; another tap turns it off. Held, from any page: on while you hold it |
 | REC | Hold: notes keep sounding after you let go (again: off) |
 | PLAY | Tape stop (again: back) |
 | HOME held | The card: what every button does. HOME held + a key F3-F4 (white keys): load slot 1-8 |
@@ -668,6 +668,12 @@ F4 **Warehouse** (Lighthouse's place): acid house in A minor at 120, four on the
 minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebeck's place): lo-fi hip hop in F minor
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
+
+### Synth mode fixes (0.10.27)
+
+SELECT now picks the sound (as PRESETS does), from any page or the sound list. SEQ has its own Punch-in page: pick
+the effect with knob 1, shape it with knobs 2-4, tap SEQ there to turn it on or off, or hold SEQ anywhere for a
+moment of it. The Punch-in's knobs are kept between visits to Synth.
 
 ### Synth mode (0.10.26)
 
