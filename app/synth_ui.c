@@ -78,7 +78,7 @@ static const uint8_t SY_PI_KEEP[12] = {P_FLRES, P_FLCUT, P_FLSWEEP, P_RVMIX, P_H
                                        P_SCSPREAD, P_STMIX, P_STLEN, P_STRATE};
 #define SY_NSLOT 8
 #define SY_SLOT_B (3 + SY_NP)                    /* a slot: used, sound, octave + 8, every knob */
-#define SY_UNDO 4
+#define SY_UNDO 2
 
 static struct {
     uint8_t snd, sec, list, card, hold, smode, confirm, keyused, saved, slot, pi, pi_latch, pi_on;
@@ -90,7 +90,7 @@ static struct {
     uint8_t undo[SY_UNDO][SY_NOWN], nundo;       /* Surprise me's: the sound before each */
     uint8_t midi_on[16];                         /* (MIDI in: its notes sounding, a bit each) */
     uint8_t was_fltype, inited;
-    uint32_t home_t, edit_t, seq_t, seq_up_t, glo_t, tap_t[5];
+    uint32_t home_t, edit_t, seq_t, glo_t, tap_t[4];
     uint8_t ntap, pi_kept;
     int16_t pi_keep[12];                         /* (the Punch-in's knobs, between visits) */
     uint32_t sig_card;
@@ -533,10 +533,10 @@ static void sy_tap(uint32_t now)                 /* EDIT on Setup: the tempo, ta
     int i;
     if (sy.ntap && now - sy.tap_t[sy.ntap - 1] > 2000u)
         sy.ntap = 0;
-    if (sy.ntap == 5) {
-        for (i = 1; i < 5; i++)
+    if (sy.ntap == 4) {
+        for (i = 1; i < 4; i++)
             sy.tap_t[i - 1] = sy.tap_t[i];
-        sy.ntap = 4;
+        sy.ntap = 3;
     }
     sy.tap_t[sy.ntap++] = now;
     if (en_s_bpm) {
