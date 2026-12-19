@@ -618,7 +618,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 
 /* ------------------------------------------------------------ commands --- */
 enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_PROG, C_STING, C_MUTE, C_BREAK, C_DSOLO,
-       C_LON, C_LOFF, C_FX, C_ANS, C_GROOVE, C_GNOTE, C_GREC, C_GLEN, C_GMUTE, C_GQ, C_GSET };
+       C_LON, C_LOFF, C_FX, C_ANS, C_GROOVE, C_GNOTE, C_GREC, C_GLEN, C_GMUTE, C_GQ, C_GSET, C_SYNTH, C_SSET };
 #define QN 256u                                   /* (0.5: from 64: a story's change posts some 50 values at once) */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -654,6 +654,8 @@ void en_gmute(int lane) { post(C_GMUTE, lane & 7, 0); }
 void en_gquant(int q) { post(C_GQ, 0, q); }
 void en_gquant_lane(int lane, int q) { post(C_GQ, (lane & 7) + 1, q); }
 void en_gset(int lane, int what, int v) { post(C_GSET, (lane & 7) | (what & 15) << 3, v); }
+void en_synth(int on) { post(C_SYNTH, on ? 1 : 0, 0); }
+void en_sset(int what, int v) { post(C_SSET, what, v); }
 const char *const EN_MEL_NAME[EN_NMEL] = {"Bells", "Kalimba", "Marimba", "Vibes", "Guitar", "Glass", "Felt piano", "Koto"};   /* (0.8.19: Slide,
                                                   * Music box, Banjo became Guitar, Felt piano, Koto) */
 const char *const EN_LEAD_NAME[EN_NLEAD] = {"Kalimba", "Bell", "Flute", "Guitar", "Rhodes", "Violin", "Cello", "Slide", "Piano"};
@@ -691,6 +693,14 @@ volatile float en_pad_amp[EN_NPAD];
 static int16_t par[P_NPARAMS];
 static float g_semi[EN_GL];                          /* (0.10.6) Groove: each lane's LFO on pitch, now (semitones) */
 static uint8_t gsyn_w[EN_GL];
+/* (0.10.26) Synth mode's state: its settings (EN_S_*), the clock it follows measured, the arp */
+volatile uint8_t en_s_on, en_s_bpm, en_s_arp_step;
+volatile int8_t en_s_arp_note = -1;
+static uint8_t s_v[EN_S_N] = {0, 45, 70, 30, 20, 40, 50, 0, 1, 0, 3, 1, 60};
+static uint8_t s_held[16], s_hvel[16], s_nh;       /* the arp's notes, as pressed */
+static int32_t s_aoff = -1;                       /* (the tick its note lets go) */
+static uint32_t s_acnt, s_tk_n, s_tk_s0;
+static float s_bpmf;
 static float g_pump_env;                         /* (0.10.15) Pump's envelope: 1 at a kick, falling */
 static float g_pump0, g_pump1;                   /* its duck at the chunk's start and end */
 /* (0.10.24, music brief 002) Presence: every voice's tone shifted up by a fixed amount, so the calm acts stay darker
@@ -711,7 +721,7 @@ static const float LEAD_FIX[EN_NLEAD] = {2.5f, 1.35f, 1.35f, 1.0f, 1.0f, 0.78f, 
                                                   * Piano */
 static const float MEL_FIX[8] = {1.1f, 1.5f, 1.95f, 1.4f, 1.45f, 1.3f, 1.0f, 0.78f};    /* Bells Kalimba Marimba Vibes Guitar Glass Felt Koto */
 static const float PAD_FIX[4] = {1.0f, 1.4f, 0.68f, 1.0f};                               /* Rhodes Voices Strings Organ */
-static const float SYN_FIX[10] = {1.0f, 0.85f, 1.0f, 1.25f, 1.0f, 0.8f, 0.92f, 0.92f, 1.0f, 0.75f};   /* (-, Square ..
+static const float SYN_FIX[12] = {1.0f, 0.85f, 1.0f, 1.25f, 1.0f, 0.8f, 0.92f, 0.92f, 1.0f, 0.75f, 1.0f, 1.0f};   /* (-, Square ..
                                                   * Choir) */
 static int8_t g_dj;                              /* (0.10.15) PRESETS's DJ filter: -50 low-pass .. 0 off .. 50 high-pass */
 static volatile int8_t s_dj;                     /* (0.10.23) the story's (its PRESETS), the same */
@@ -2771,6 +2781,69 @@ static void g_sound_off(int lane, int note)      /* (0.10.3) its release (the ba
     else if (lane == EN_GL_LEAD)
         lead_note_off(note);
 }
+/* (0.10.26) Synth's arp: the notes held, in the order pressed, played one at a time on its speed's grid (Groove's ticks,
+ * 96 a beat), up, down, up and down or at random, over 1 .. 4 octaves; each held for Length's share of its step */
+static const uint8_t S_ARATE[EN_S_NRATE] = {96, 48, 32, 24, 16, 12};   /* 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 */
+static void s_arp_release(void)
+{
+    if (en_s_arp_note >= 0)
+        g_sound_off(EN_GL_LEAD, en_s_arp_note);
+    en_s_arp_note = -1;
+    s_aoff = -1;
+}
+static void s_arp_hold(int note, int vel, int on)  /* a key, while the arp is on */
+{
+    int i, k = -1;
+    for (i = 0; i < s_nh; i++)
+        if (s_held[i] == note)
+            k = i;
+    if (on && k < 0 && s_nh < 16) {
+        if (!s_nh)
+            s_acnt = 0;                          /* (a new chord: from its start) */
+        s_held[s_nh] = (uint8_t)note, s_hvel[s_nh] = (uint8_t)vel, s_nh++;
+    } else if (!on && k >= 0) {
+        for (i = k; i + 1 < s_nh; i++)
+            s_held[i] = s_held[i + 1], s_hvel[i] = s_hvel[i + 1];
+        s_nh--;
+    }
+}
+static void s_arp_tick(int32_t T)               /* each tick, while it plays */
+{
+    const int R = S_ARATE[s_v[EN_S_ARATE] < EN_S_NRATE ? s_v[EN_S_ARATE] : 3];
+    int srt[16], n = s_nh, i, j, tot, k, pat = s_v[EN_S_APAT], o = s_v[EN_S_AOCT] < 1 ? 1 : s_v[EN_S_AOCT];
+    if (en_s_arp_note >= 0 && s_aoff >= 0 && T >= s_aoff)
+        s_arp_release();
+    if (!pat || !n || T % R)
+        return;
+    for (i = 0; i < n; i++)                      /* the notes, low to high */
+        srt[i] = s_held[i];
+    for (i = 1; i < n; i++)
+        for (j = i; j > 0 && srt[j - 1] > srt[j]; j--)
+            k = srt[j], srt[j] = srt[j - 1], srt[j - 1] = k;
+    tot = n * (o > 4 ? 4 : o);
+    if (pat == 1)
+        k = (int)(s_acnt % (uint32_t)tot);
+    else if (pat == 2)
+        k = tot - 1 - (int)(s_acnt % (uint32_t)tot);
+    else if (pat == 3 && tot > 1) {
+        k = (int)(s_acnt % (uint32_t)(2 * tot - 2));
+        if (k >= tot)
+            k = 2 * tot - 2 - k;
+    } else if (pat == 4)
+        k = (int)(frand() * (float)tot) % tot;
+    else
+        k = 0;
+    s_acnt++;
+    s_arp_release();
+    j = srt[k % n] + 12 * (k / n);
+    j = j > 120 ? 120 : j;
+    g_sound(EN_GL_LEAD, j, s_hvel[0] ? s_hvel[0] : 100);
+    en_s_arp_note = (int8_t)j;
+    en_s_arp_step = (uint8_t)(en_s_arp_step + 1);
+    s_aoff = T + (int32_t)fm_maxf(1.0f, (float)R * (float)(s_v[EN_S_AGATE] < 5 ? 5 : s_v[EN_S_AGATE]) * 0.01f);
+    if (s_v[EN_S_AGATE] >= 100)
+        s_aoff = T + R;                          /* (all of it: let go as the next begins) */
+}
 static int g_find(const en_gev_t *e, int n, int t)   /* the first note at or after tick t */
 {
     int lo = 0, hi = n;
@@ -2943,8 +3016,32 @@ static void g_release(int l, int note)          /* (0.10.3) a recorded note let 
             return;
         }
 }
+static void play_start(int from_top);
+static void tape_play(int start);
 static void g_note(int l, int note, int vel, int on)
 {
+    if (en_s_on && l == EN_GL_LEAD) {            /* (0.10.26) Synth: heard at once, whatever the tape (stopped: it lets
+                                                  * go); the arp's when it plays; nothing recorded */
+        if (on && (!en_playing || ts)) {
+            tape_play(-1);
+            if (!en_playing)
+                play_start(1);
+        }
+        if (s_v[EN_S_APAT]) {
+            s_arp_hold(note, vel, on);
+            if (!s_nh)
+                s_arp_release();
+        } else if (on) {
+            g_sound(l, note, vel);
+            if (gsyn_w[l])
+                midi(0x94, (uint32_t)note, (uint32_t)vel);
+        } else {
+            g_sound_off(l, note);
+            if (gsyn_w[l])
+                midi(0x84, (uint32_t)note, 0);
+        }
+        return;
+    }
     if (!on) {                                   /* (0.10.3) a release: heard; recorded, if its note was */
         if (l != EN_GL_DRUMS) {
             g_sound_off(l, note);
@@ -3108,6 +3205,11 @@ G_APART static void g_run(void)                        /* each chunk: the ticks 
                     g_sound_off(goffq[i].lane - 1, goffq[i].note);
                     goffq[i].lane = 0;
                 }
+        }
+        if (en_s_on) {                           /* (0.10.26) Synth: no loops, its arp */
+            s_arp_tick(T);
+            g_done = T;
+            continue;
         }
         if (T % (en_bar_len * (EN_GPPQ / 4)) == 0)   /* the bar: outs and ins land */
             for (l = 0; l < EN_GL; l++)
@@ -3320,6 +3422,23 @@ static void drain(void)
             break;
         }
         case C_GSET: if ((a & 7) < EN_GL) g_setting(a & 7, a >> 3, b); break;
+        case C_SYNTH:                            /* (0.10.26) Synth mode */
+            s_arp_release();
+            s_nh = 0;
+            s_tk_n = 0;
+            en_s_bpm = 0;
+            en_s_on = (uint8_t)(a != 0);
+            break;
+        case C_SSET:
+            if (a < EN_S_N) {
+                const int was = s_v[a];
+                s_v[a] = (uint8_t)(b < 0 ? 0 : b > 100 ? 100 : b);
+                if (a == EN_S_APAT && !s_v[a] && was)
+                    s_arp_release(), s_nh = 0;
+                if (a == EN_S_MONO && s_v[a] != was)
+                    syn_all_off();
+            }
+            break;
         case C_ANS:
             ans_amt = (float)b * 0.01f;
             if (!b)
@@ -3369,8 +3488,39 @@ static void drain(void)
                 rng = 1u;
             break;
         case C_CLOCK:
+            if (!en_ext)
+                s_tk_n = 0;
             en_ext = 1;
             ext_age = 0;
+            if (en_s_on) {                       /* (0.10.26) Synth: its tempo measured, a beat at a time; a start: back
+                                                  * to the one; a stop: left alone (the keys go on sounding) */
+                if (a == EN_CLK_TICK) {
+                    if (!s_tk_n)
+                        s_tk_s0 = g_samp;
+                    if (++s_tk_n > 24u) {
+                        const uint32_t dt = g_samp - s_tk_s0;
+                        if (dt > 0u) {
+                            const float bpm = 60.0f * EN_SR / (float)dt;
+                            int bi;
+                            s_bpmf = en_s_bpm ? s_bpmf + (bpm - s_bpmf) * 0.5f : bpm;
+                            bi = (int)(s_bpmf + 0.5f);
+                            bi = bi < 30 ? 30 : bi > 160 ? 160 : bi;
+                            if (bi != par[P_TEMPO] && (bi - par[P_TEMPO] > 0 ? bi - par[P_TEMPO] : par[P_TEMPO] - bi) >= 1)
+                                apply(P_TEMPO, bi);
+                            en_s_bpm = (uint8_t)bi;
+                        }
+                        s_tk_n = 1;
+                        s_tk_s0 = g_samp;
+                    }
+                    if (en_playing)
+                        clock_pulse();
+                } else if (a == EN_CLK_START) {
+                    pulse = 0, g_ti = 0, g_fr = 0.0f, g_pul = 0, g_done = -1, s_acnt = 0;
+                    if (!en_playing)
+                        play_start(1);
+                }
+                break;
+            }
             if (a == EN_CLK_TICK) {
                 if (en_playing)
                     clock_pulse();
@@ -6293,8 +6443,8 @@ static void crush(uint32_t n)                    /* (0.7: Punch, in Crush's plac
  * note); Reese (two saws beating slowly: the drum and bass bass); Choir (two saws through an "ah"'s two formants,
  * Cutoff its vowel). Six voices, shared by the lanes; the Bass lane, the Whine and the Reese one voice, sliding */
 #define NSYN 6
-#define NSYNW 10                                 /* 0 the lane's own sound, then the nine */
-enum { SW_SQUARE = 1, SW_PWM, SW_WHINE, SW_CLAV, SW_DXEP, SW_WURLI, SW_BRASS, SW_REESE, SW_CHOIR };
+#define NSYNW 12                                 /* 0 the lane's own sound, then the nine; (0.10.26) Synth's Saw and Strings */
+enum { SW_SQUARE = 1, SW_PWM, SW_WHINE, SW_CLAV, SW_DXEP, SW_WURLI, SW_BRASS, SW_REESE, SW_CHOIR, SW_SAW, SW_STRINGS };
 typedef struct {
     float ph0, ph1, inc, inc_t, amp, fenv, lo, bd, vel, gh, lo2, bd2;
     uint8_t on, held, note, lane, att;
@@ -6311,7 +6461,13 @@ static const spatch_t SP[NSYNW] = {
     {0.002f, 1.2f, 0.3f, 0.2f, 0.25f, 1.0f, 1.2f, 0.3f, 0},       /* Wurli */
     {0.035f, 0.7f, 0.75f, 0.15f, 0.22f, 2.2f, 1.1f, 0.33f, 0},    /* Brass */
     {0.008f, 1.0f, 1.0f, 0.1f, 0.4f, 0.8f, 0.8f, 0.42f, 1},       /* Reese */
-    {0.22f, 1.0f, 1.0f, 0.6f, 1.0f, 0.0f, 0.2f, 0.85f, 0}};       /* Choir */
+    {0.22f, 1.0f, 1.0f, 0.6f, 1.0f, 0.0f, 0.2f, 0.85f, 0},        /* Choir */
+    {0.004f, 0.8f, 0.8f, 0.2f, 0.35f, 2.0f, 0.9f, 0.3f, 1},       /* (0.10.26) Saw: three saws, spread (Shape) */
+    {0.35f, 1.5f, 0.9f, 0.9f, 0.8f, 0.6f, 1.2f, 0.3f, 0}};        /* (0.10.26) Strings: three saws, an ensemble */
+/* (0.10.26) Synth mode's Lead lane: its own envelope, resonance, filter envelope, Shape, Glide, one note or chords */
+#define SYN_SY(l) (en_s_on && (l) == EN_GL_LEAD)
+#define SYN_MONO(l) (SYN_SY(l) ? s_v[EN_S_MONO] : SP[gsyn_w[l]].mono)
+static float s_time(int k, float lo, float hi) { return lo * fm_exp2f((float)s_v[k] * 0.01f * fm_log2f(hi / lo)); }
 static syn_t syn[NSYN];
 static uint32_t syn_clock;
 static uint8_t gsyn_cut[EN_GL] = {55, 65, 40, 50, 60};
@@ -6363,11 +6519,11 @@ G_APART static void syn_on(int l, int note, float vel)
     int i, k = -1, legato = 0;
     syn_t *v;
     for (i = 0; i < NSYN; i++)                   /* the bass: its one voice; the others: this note again */
-        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || SP[gsyn_w[l]].mono || syn[i].note == note))
+        if (syn[i].on && syn[i].lane == l && (l == EN_GL_BASS || SYN_MONO(l) || syn[i].note == note))
             k = i;
-    if (k >= 0 && l == EN_GL_BASS && !SP[gsyn_w[l]].mono && syn[k].held && syn[k].amp > 0.05f)
+    if (k >= 0 && l == EN_GL_BASS && !SYN_MONO(l) && syn[k].held && syn[k].amp > 0.05f)
         legato = 1;
-    if (k >= 0 && SP[gsyn_w[l]].mono && syn[k].amp > 0.05f)
+    if (k >= 0 && SYN_MONO(l) && syn[k].amp > 0.05f)
         legato = 2;                              /* (0.10.8) the Whine (0.10.11: the Reese): one voice, sliding to each
                                                   * note while it sounds */
     for (i = 0; i < NSYN && k < 0; i++)
@@ -6379,7 +6535,7 @@ G_APART static void syn_on(int l, int note, float vel)
                 k = i;
     v = &syn[k];
     v->inc_t = mtof((float)note) * (1.0f / EN_SR);
-    if (!legato || (legato == 1 && par[P_GLIDE] < 2))
+    if (!legato || (legato == 1 && par[P_GLIDE] < 2) || (legato == 2 && SYN_SY(l) && !s_v[EN_S_GLIDE]))
         v->inc = v->inc_t;
     if (!v->on || v->lane != l) {
         v->ph0 = 0.0f, v->ph1 = 0.37f, v->lo = v->bd = v->gh = v->lo2 = v->bd2 = 0.0f, v->amp = 0.0f;
@@ -6509,16 +6665,26 @@ G_APART static void g_lfo_chunk(uint32_t n)              /* each lane's LFO at t
 G_APART static void render_syn(int l, uint32_t n, int cr)
 {
     float *const Ol = cr ? c2l : mixl, *const Or = cr ? c2r : mixr, *const Ors = cr ? c2rs : rsend, *const Oes = cr ? c2es : esend;
-    const int w = gsyn_w[l] < NSYNW ? gsyn_w[l] : 0;
+    const int w = gsyn_w[l] < NSYNW ? gsyn_w[l] : 0, sy = SYN_SY(l);
     const spatch_t *P = &SP[w];
-    const float ka = 1.0f - fm_expf(-1.0f / (P->att * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (P->rel * EN_SR));
-    const float kd = 1.0f - fm_expf(-1.0f / (P->dec * EN_SR)), kf = fm_expf(-32.0f / (P->ft * EN_SR));
+    /* (0.10.26) Synth: Attack 1 ms .. 4 s, Decay 30 ms .. 5 s (the filter's envelope falling with it), Sustain,
+     * Release 10 ms .. 6 s; Res; the filter envelope's depth (0 .. 6 octaves); Shape, each sound's own */
+    const float s_att = sy ? s_time(EN_S_ATT, 0.001f, 4.0f) : P->att, s_dec = sy ? s_time(EN_S_DEC, 0.03f, 5.0f) : P->dec;
+    const float s_rel = sy ? s_time(EN_S_REL, 0.01f, 6.0f) : P->rel, s_ft = sy ? 0.7f * s_dec : P->ft;
+    const float s_sus = sy ? (float)s_v[EN_S_SUS] * 0.01f : P->sus, s_fa = sy ? (float)s_v[EN_S_FENV] * 0.06f : P->fa;
+    const float sh = sy ? (float)s_v[EN_S_SHAPE] * 0.01f : -1.0f;
+    const float ka = 1.0f - fm_expf(-1.0f / (s_att * EN_SR)), kr = 1.0f - fm_expf(-1.0f / (s_rel * EN_SR));
+    const float kd = 1.0f - fm_expf(-1.0f / (s_dec * EN_SR)), kf = fm_expf(-32.0f / (s_ft * EN_SR));
     const float lvl = (float)par[l == 0 ? P_PAD : l == 1 ? P_BELLS : l == 2 ? P_BASS : P_LLEVEL] * 0.01f * P->lvl *
-                      (pres ? SYN_FIX[w < 10 ? w : 0] : 1.0f) *
+                      (pres ? SYN_FIX[w < NSYNW ? w : 0] : 1.0f) *
                       (l == EN_GL_LEAD ? 2.0f : 1.0f);   /* (the Lead over the groove: up front) */
     const float la = glfo_tgt[l] == 0 ? (float)glfo_amt[l] * 0.01f : 0.0f;
-    const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f)), cut = (float)gsyn_cut[l], q = P->q;
-    const float gk = l == EN_GL_BASS && !P->mono && par[P_GLIDE] > 1 ?
+    const float pm = fm_exp2f(g_semi[l] * (1.0f / 12.0f)), cut = (float)gsyn_cut[l];
+    const float rz = sy ? (float)s_v[EN_S_RES] * 0.01f : 0.0f;
+    const float q = sy && w != SW_CHOIR ? P->q * (1.0f - rz) * (1.0f - rz) + 0.12f * rz : P->q;
+    const float qg = sy ? 1.0f / (1.0f + 1.6f * rz * rz) : 1.0f;   /* (resonance: the level kept about even) */
+    const float gk = sy ? (s_v[EN_S_GLIDE] ? 1.0f - fm_expf(-1.0f / ((0.004f + 0.8f * (float)s_v[EN_S_GLIDE] * (float)s_v[EN_S_GLIDE] * 0.0001f) * EN_SR)) : 1.0f) :
+                     l == EN_GL_BASS && !P->mono && par[P_GLIDE] > 1 ?
                      1.0f - fm_expf(-1.0f / ((0.005f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) :
                      P->mono ? 1.0f - fm_expf(-1.0f / ((0.09f + 0.003f * (float)par[P_GLIDE]) * EN_SR)) : 1.0f;
     const float rs = l == EN_GL_BASS ? 0.05f : 0.45f, es = l == EN_GL_BASS ? 0.0f : 0.3f;
@@ -6530,7 +6696,7 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
     for (i = 0; i < NSYN; i++) {
         syn_t *v = &syn[i];
         const float pan = l == EN_GL_BASS ? 0.0f : (float)(i % 3 - 1) * 0.35f;
-        const float gl = 1.0f - fm_maxf(pan, 0.0f), gr = 1.0f + fm_minf(pan, 0.0f), vl = v->vel * lvl;
+        const float gl = 1.0f - fm_maxf(pan, 0.0f), gr = 1.0f + fm_minf(pan, 0.0f), vl = v->vel * lvl * qg;
         uint32_t j0, j;
         if (!v->on || v->lane != l)
             continue;
@@ -6544,12 +6710,13 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
                     f = 2.0f * FM_PI * (330.0f + 420.0f * t) * (1.0f / EN_SR);
                     f2 = 2.0f * FM_PI * (720.0f + 520.0f * t) * (1.0f / EN_SR);
                 } else {
-                    float fc = 70.0f * fm_exp2f(cut * 0.066f + P->fa * v->fenv + 5.0f * la * lv);
-                    fc = fm_clampf(fc, 30.0f, 7000.0f);
+                    float fc = 70.0f * fm_exp2f(cut * 0.066f + s_fa * v->fenv + 5.0f * la * lv);
+                    fc = fm_clampf(fc, 30.0f, sy ? 12000.0f : 7000.0f);
                     f = 2.0f * FM_PI * fc * (1.0f / EN_SR);
                     f = f * (1.0f - f * f * (1.0f / 24.0f));
                 }
-                idx = (w == SW_DXEP ? 0.2f + 1.5f * v->fenv : 0.45f + 0.9f * v->fenv) * (0.4f + cut * 0.016f);
+                idx = (w == SW_DXEP ? 0.2f + 1.5f * v->fenv : 0.45f + 0.9f * v->fenv) * (0.4f + cut * 0.016f) *
+                      (sh >= 0.0f && w == SW_DXEP ? 0.2f + 1.6f * sh : 1.0f);
                 tine = v->fenv * v->fenv * v->fenv * v->fenv * 0.6f;
                 v->fenv *= kf;
                 v->inc += (v->inc_t - v->inc) * fm_minf(gk * 32.0f, 1.0f);
@@ -6559,7 +6726,7 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
                 else if (v->att)
                     et = 1.05f, ek = ka;
                 else
-                    et = P->sus, ek = kd;
+                    et = s_sus, ek = kd;
             }
             switch (w) {
             case SW_WHINE: {                     /* saw and triangle, a whistle with an edge; its vibrato (5.6 Hz)
@@ -6572,7 +6739,7 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
                     v->ph1 -= 1.0f;
                 iw = inc * (1.0f + 0.0578f * vd * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f));
                 for (j = j0; j < j1; j++) {
-                    const float x = 0.5f * (2.0f * v->ph0 - 1.0f - blep(v->ph0, iw)) + 0.55f * (4.0f * fm_fabsf(v->ph0 - 0.5f) - 1.0f);
+                    const float x = 0.5f * (2.0f * v->ph0 - 1.0f - blep(v->ph0, iw)) + (sh >= 0.0f ? 1.1f * (1.0f - sh) : 0.55f) * (4.0f * fm_fabsf(v->ph0 - 0.5f) - 1.0f);
                     float o;
                     SYN_PH(iw);
                     SYN_LP(x);
@@ -6595,7 +6762,7 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
                     v->ph1 -= 1.0f;
                 tr = 1.2f * (1.0f - 0.18f * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f));
                 for (j = j0; j < j1; j++) {
-                    const float u = sine(v->ph0 + 4.0f + idx * sine(v->ph0)) * 1.7f;
+                    const float u = sine(v->ph0 + 4.0f + idx * sine(v->ph0)) * (sh >= 0.0f ? 0.8f + 1.8f * sh : 1.7f);
                     float o;
                     SYN_PH(inc);
                     SYN_LP(u / (1.0f + fm_fabsf(u)) * tr);
@@ -6606,7 +6773,8 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
             }
             case SW_BRASS: case SW_REESE: case SW_CHOIR: {   /* two saws: a scoop (Brass), a slow beating (Reese),
                                                   * a choir's spread and vibrato (Choir) */
-                const float d = w == SW_REESE ? 1.0072f : w == SW_CHOIR ? 1.0058f : 1.004f;
+                const float d = sh >= 0.0f ? 1.0f + (w == SW_REESE ? 0.02f : w == SW_CHOIR ? 0.016f : 0.012f) * sh :
+                                w == SW_REESE ? 1.0072f : w == SW_CHOIR ? 1.0058f : 1.004f;
                 float i0 = inc, i1;
                 if (w == SW_BRASS)
                     i0 *= 1.0f - 0.025f * v->fenv * v->fenv;
@@ -6646,13 +6814,45 @@ G_APART static void render_syn(int l, uint32_t n, int cr)
                 }
                 break;
             }
+            case SW_SAW: case SW_STRINGS: {     /* (0.10.26) three saws, spread by Shape (the Saw a lead's, the
+                                                  * Strings an ensemble's, its spread breathing slowly) */
+                float sp = (w == SW_SAW ? 0.014f : 0.009f) * (sh >= 0.0f ? sh : 0.5f) + 0.0008f, i1, i2;
+                if (w == SW_STRINGS) {
+                    v->bd2 += 0.23f * (float)(j1 - j0) / EN_SR;
+                    if (v->bd2 >= 1.0f)
+                        v->bd2 -= 1.0f;
+                    sp *= 0.75f + 0.25f * (4.0f * fm_fabsf(v->bd2 - 0.5f) - 1.0f);
+                }
+                i1 = inc * (1.0f + sp), i2 = inc * (1.0f - sp * 0.9f);
+                for (j = j0; j < j1; j++) {
+                    float x = 2.0f * v->ph0 - 1.0f - blep(v->ph0, inc), o;
+                    if (!lite) {
+                        x += 2.0f * v->ph1 - 1.0f - blep(v->ph1, i1) + 2.0f * v->gh - 1.0f - blep(v->gh, i2);
+                        x *= 0.42f;
+                        v->ph1 += i1;
+                        if (v->ph1 >= 1.0f)
+                            v->ph1 -= 1.0f;
+                        v->gh += i2;
+                        if (v->gh >= 1.0f)
+                            v->gh -= 1.0f;
+                    } else
+                        x *= 0.7f;
+                    SYN_PH(inc);
+                    SYN_LP(x);
+                    o = v->lo;
+                    SYN_OUT();
+                }
+                break;
+            }
             default: {                           /* Square; PWM: its width breathing (once a block); Clav: narrow */
                 float pw = w == SW_CLAV ? 0.22f : 0.5f;
+                if (sh >= 0.0f && w != SW_PWM)
+                    pw = 0.5f - 0.42f * sh;      /* (0.10.26) Synth's Shape: the pulse's width */
                 if (w == SW_PWM) {
                     v->ph1 += 0.6f * (float)(j1 - j0) / EN_SR;
                     if (v->ph1 >= 1.0f)
                         v->ph1 -= 1.0f;
-                    pw = 0.5f + 0.38f * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f);
+                    pw = 0.5f + (sh >= 0.0f ? 0.45f * sh : 0.38f) * (4.0f * fm_fabsf(v->ph1 - 0.5f) - 1.0f);
                 }
                 for (j = j0; j < j1; j++) {
                     float t2 = v->ph0 + 1.0f - pw, x, o;
@@ -6978,7 +7178,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
     const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
     drain();
     if (en_ext && ++ext_age > 100u)
-        en_ext = 0;
+        en_ext = 0, en_s_bpm = 0;
     while (n) {
         uint32_t k = n > BLK ? BLK : n;
         int timed = en_playing && !en_ext;

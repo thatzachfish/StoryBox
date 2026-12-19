@@ -125,7 +125,7 @@ tap SEQ
 wait 300
 tap SEQ
 wait 300
-expect view 21
+expect view 22
 tap HOME
 wait 200
 expect view 16

@@ -42,7 +42,7 @@ expect answer 0
 # the punch-ins' knobs (0.10.14: Filter's Res, Time)
 press ENV
 wait 100
-expect view 18
+expect view 19
 spin K2 30
 expect par53 90
 spin K3 -20

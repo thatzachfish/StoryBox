@@ -449,6 +449,42 @@ A small circle at the top right, beside the battery, blinks on each beat (yellow
 
 The loops stay while the FM-1 is on, through trips to StoryBox and back; saving them comes in a later build.
 
+### Synth mode (0.10.26): play it live
+
+GLO twice opens the modes; **B** is Synth. The FM-1 becomes one playable synth: no story, no loops, just the keys.
+Fourteen sounds in three families: **Leads** (one note, gliding: Whine, Saw, Square, Reese, Slide, Flute), **Keys**
+(chords, struck: DX EP, Wurli, Clav, Rhodes) and **Swells** (chords, held: Brass, Choir, PWM, Strings).
+
+| Control | In Synth |
+| --- | --- |
+| The keys | Play the sound, F3 up. With a Scale set (Setup), the scale's keys light |
+| HOME (tap) | Tone: Cutoff, Shape, Res, Filter env |
+| ENV | Envelope: Attack, Decay, Sustain, Release (drawn as its shape) |
+| LFO | Wobble: Speed (Free, or 4 bars to 1/16T, on the tempo), Depth, Target (Pitch, Filter, Volume, Pan), Wave |
+| ARP | Arp: Pattern (Off, Up, Down, Up-down, Random), Speed (1/4 to 1/32), Octaves, Length. Held notes play in turn |
+| FX | Effects: Drive, Echo, Echo time (on the tempo), Reverb |
+| GLO | Setup: Scale, Key, MIDI ch (All or 1-16), **Tempo** (30-160) |
+| EDIT | Surprise: a new take on the sound (again: undo). On Setup: **tap the tempo** |
+| SEL, PRESETS | SEL lists the sounds; PRESETS turns through them |
+| ALGORITHM | Cutoff, from any page |
+| OCT- / OCT+ | Octave down or up |
+| SEQ | Punch-in: Throw, Cloud, Filter, Glitch, Shuffle (tap: the next one; held: on while held; twice: latched) |
+| REC | Hold: notes keep sounding after you let go (again: off) |
+| PLAY | Tape stop (again: back) |
+| HOME held | The card: what every button does. HOME held + a key F3-F4 (white keys): load slot 1-8 |
+| SAVE + a key | Save everything to slot 1-8 (F3-F4, white keys) (kept when the FM-1 is off) |
+| GLO twice | The modes (F: back to StoryBox, exactly as it was) |
+
+**Tempo and the EP-133.** The arp, the Wobble and the echo follow the tempo. Set it on Setup (knob 4), or tap it with
+EDIT there. When MIDI clock comes in (the EP-133's MIDI OUT to the FM-1's MIDI IN), the header shows **EXT** and the
+tempo follows the clock; a start from the EP puts the arp back on the one. A stop from the EP is let be: the keys go
+on sounding. When the clock goes away, the Tempo knob's own tempo comes back.
+
+Notes on the chosen MIDI channel play the synth too. The FM-1's keys have no velocity, so every note is the same
+strength. Tone and Envelope are remembered per sound while the FM-1 is on; Wobble, Arp, Effects and Setup are shared.
+Slide, Flute and Rhodes are the story's own instruments: Shape, Res, Filter env and the Envelope don't change them
+(their knobs show "-").
+
 ### Argo 3 (0.9.2): hip-hop sounds, and three stories rebuilt round them
 
 Three new sounds, each a new choice on a knob you have:
@@ -632,6 +668,12 @@ F4 **Warehouse** (Lighthouse's place): acid house in A minor at 120, four on the
 minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebeck's place): lo-fi hip hop in F minor
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
+
+### Synth mode (0.10.26)
+
+A fourth mode, **Synth** (GLO twice, then B): fourteen sounds to play live, an arp, a Wobble, effects, Hold, eight
+save slots, and its own tempo with tap tempo, following the EP-133's clock when it comes in (see "Synth mode" in
+section 8).
 
 ### The lead while stopped, and a Piano (0.10.25)
 

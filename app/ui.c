@@ -17,7 +17,7 @@
 /* StoryBox 0.5's pages, left to right as SELECT steps through them; then the punch-ins' (while one is held, or a
  * latched one tapped). HOME: Story (and the keys back to the acts); FX: Colours; SEL: Effects; EDIT: Lead; GLO: Setup */
 enum { V_STORY, V_GARDEN, V_MIX, V_COLR, V_SPACE, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LEAD, V_SETUP, V_SYSTEM, V_BT,
-       V_SHOTS, V_VIZ, V_CTRL, V_GROOVE, V_PICK, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.10: Groove, the modes) */   /* (0.8.25: the Visualizer, the last page;
+       V_SHOTS, V_VIZ, V_CTRL, V_GROOVE, V_PICK, V_SYNTH, V_REV, V_STUT, V_FILT, V_SCAT, NVIEWS };   /* (0.10: Groove, the modes) */   /* (0.8.25: the Visualizer, the last page;
                                                   * 0.9: the Controller, after Lead) */
 #define NPAGES V_CTRL                     /* (0.9: V_CTRL, the Controller, is a mode of its own: no page) */
 /* (0.8.1) SELECT's order. (0.10.23, the design review) 13 pages: Effects and Effects 2 one page (V_SPACE), V_COLR now
@@ -35,10 +35,10 @@ static int page_pos(int v)
 }
 #define NOBTN 0xFF
 static const char *const VIEW_NAME[NVIEWS] = {"Story", "Acts", "Mixer", "Nature", "Effects", "Pad", "Melody", "Bass",
-                                              "Drums", "Lead", "Setup", "Settings", "Connect", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Filter", "Shuffle", "Throw/Cloud", "Glitch"};   /* (0.10.14: the punch-ins: Filter,
+                                              "Drums", "Lead", "Setup", "Settings", "Connect", "One-shots", "Visualizer", "Controller", "Groove", "Modes", "Synth", "Filter", "Shuffle", "Throw/Cloud", "Glitch"};   /* (0.10.14: the punch-ins: Filter,
                                                   * Shuffle on its own, Throw/Cloud, Glitch) */
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEL, NOBTN, NOBTN, B_FX, NOBTN, NOBTN, NOBTN, NOBTN, B_EDIT, NOBTN, NOBTN,
-                                         NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
+                                         NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, NOBTN, B_ENV, B_LFO, B_ARP, B_SEQ};
 /* the punch-ins (0.10.14): ENV Filter (a DJ's sweep; Harmony's place), LFO Shuffle (Tape Stop's: Tape Stop now PLAY's), ARP
  * Throw / Cloud, SEQ Glitch (held; a double tap latches one on) */
 static const uint8_t FX_BTN[EN_NFX] = {B_ENV, B_LFO, B_ARP, B_SEQ};
@@ -47,7 +47,8 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
        K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ,
-       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT, K_BTSPK, K_SNDTO };   /* (0.10.23) Connect's Speaker, Sound to */   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
+       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT, K_BTSPK, K_SNDTO, K_SY0, K_SY1, K_SY2, K_SY3 };   /* (0.10.26)
+                                                  * Synth's four: its section's */   /* (0.10.23) Connect's Speaker, Sound to */   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
 #define NGLENS 6                               /* (0.10) Groove's lengths: Auto, then beats (0.10.23: half a bar, then
                                                   * 1, 2, 4, 8 bars; before, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64) */
 static const uint8_t G_LENS[NGLENS] = {0, 2, 4, 8, 16, 32};
@@ -83,6 +84,7 @@ static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row 
     {K_CC1, K_CC2, K_CC3, K_CC4},                /* (0.9) the Controller: four knobs for Loopy Pro (or anything) */
     {P_PULSE, K_GLEN, K_GKIT, P_SWING},          /* (0.10) Groove, the Drums lane: Level, Length, Kit, Swing */
     {K_NONE, K_NONE, K_NONE, K_NONE},            /* (0.10) the modes */
+    {K_SY0, K_SY1, K_SY2, K_SY3},                /* (0.10.26) Synth: its section's four */
     {P_RVMIX, P_HVSHIM, P_HVWIDTH, K_NONE},      /* (0.10.14) Filter: Depth, Res, Time */
     {P_STMIX, P_STLEN, P_STRATE, P_STPITCH},     /* (0.10.15) Shuffle's own: Amount, Size, Vary, Reverse */
     {P_FLTYPE, P_FLRES, P_FLCUT, P_FLSWEEP},     /* (0.8.14) Throw / Cloud: Type, Amount, Tone, Time */
@@ -106,6 +108,7 @@ static const char *KNOB_LABEL[NVIEWS][4] = {
     {"Gravity", "Tide", "Sky", "Glow"},
     {"CC 20", "CC 21", "CC 22", "CC 23"},
     {"Level", "Length", "Kit", "Swing"},
+    {"", "", "", ""},
     {"", "", "", ""},
     {"Depth", "Res", "Time", ""},
     {"Amount", "Size", "Vary", "Reverse"},
@@ -157,6 +160,7 @@ static struct {
     uint32_t glo_t;                    /* GLO's last tap (twice: the modes) */
     uint8_t pick, pick_from, pick_back;   /* (0.10) the modes' picker up; from (0 StoryBox, 1 Groove, 2 Controller);
                                          * the page it came from */
+    uint8_t synth;                     /* (0.10.26) Synth mode on (synth_ui.c) */
     uint8_t groove, glane, g_was, gq_unused, gmap;   /* (0.10) Groove on; the lane picked; the story playing before; quantize;
                                          * the Drums' key map shown */
     uint8_t glen[EN_GL];               /* each lane's Length (an index into G_LENS) */
@@ -230,6 +234,16 @@ static struct {
     uint32_t play_t;                   /* when PLAY (or the start) set it: the engine catches up within ms */
 } sp_tp;
 static void sp_piece(void);
+static void sy_enter(void);                     /* (0.10.26) Synth mode: synth_ui.c */
+static void sy_leave(void);
+static void sy_input(uint32_t btn, uint32_t keys);
+static void sy_midi(uint32_t st, uint32_t n, uint32_t v);
+static void sy_leds(void);
+static void sy_head(void);
+static void sy_bar(void);
+static void sy_main(void);
+static int sy_card_up(void);
+static uint16_t sy_col(void);
 static void msg_text(const char *a, const char *b, char *t)   /* the message as a reader gets it: "a b" */
 {
     uint32_t i, k = 0;
@@ -1037,8 +1051,14 @@ static void cpy(char *b, const char *n)
     while ((*b++ = *n++))
         ;
 }
+static int sy_kget(int i);                      /* (0.10.26) Synth's knobs (synth_ui.c) */
+static void sy_kset(int i, int v);
+static void sy_krange(int i, int *lo, int *hi);
+static void sy_ktext(int i, char *b);
 static int knob_get(int k)
 {
+    if (k >= K_SY0 && k <= K_SY3)
+        return sy_kget(k - K_SY0);
     if (k < P_NPARAMS)
         return proj.par[k];
     if (k == K_LEDS)
@@ -1098,6 +1118,10 @@ static int knob_get(int k)
 }
 static void knob_range(int k, int *lo, int *hi)
 {
+    if (k >= K_SY0 && k <= K_SY3) {
+        sy_krange(k - K_SY0, lo, hi);
+        return;
+    }
     if (k < P_NPARAMS) {
         *lo = en_param_info(k)->lo;
         *hi = en_param_info(k)->hi;
@@ -1124,6 +1148,10 @@ static const char *knob_name(int k)
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
+    if (k >= K_SY0 && k <= K_SY3) {
+        sy_ktext(k - K_SY0, b);
+        return;
+    }
     if (k < P_NPARAMS) {
         en_param_text(k, v, b);
     } else if (k == K_LEDS) {                    /* On: the keys, and the unlit buttons glow; Keys: no glow */
@@ -1277,6 +1305,10 @@ static void knob_set(int k, int v)
     int lo, hi;
     if (k == K_CPU || k == K_NONE)
         return;
+    if (k >= K_SY0 && k <= K_SY3) {
+        sy_kset(k - K_SY0, v);
+        return;
+    }
     if (k == K_VGRAV) {                          /* (0.8.25) round and round */
         viz.grav = (uint8_t)(((v % 72) + 72) % 72);
         return;
@@ -1639,6 +1671,8 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
+        else if (ui.synth)                       /* (0.10.26) Synth: notes on its channel play it */
+            sy_midi((pkt >> 8) & 0xFFu, n, v);
         else if (ui.lead && st == 0x90u && v)     /* LEAD: MIDI in plays it */
             en_lead_on((int)n, (int)v);
         else if (ui.lead && (st == 0x80u || st == 0x90u))
@@ -2031,9 +2065,10 @@ static void pick_open(int from)
     ui.key_held |= ui.keys;
     ui.btn_used |= ui.btn;
     set_view(V_PICK);
-    say("MODES", "PICK ONE: F, G OR A");
+    say("MODES", "PICK ONE: F, G, A OR B");
 }
-static void pick_close(int to)                  /* to: 0 StoryBox, 1 Groove, 2 Controller (the one it came from: back) */
+static void pick_close(int to)                  /* to: 0 StoryBox, 1 Groove, 2 Controller, 3 Synth (the one it came from:
+                                                  * back) */
 {
     ui.pick = 0;
     ui.key_held |= ui.keys;
@@ -2046,10 +2081,14 @@ static void pick_close(int to)                  /* to: 0 StoryBox, 1 Groove, 2 C
         g_leave();
     else if (ui.pick_from == 2)
         ctl_set(0);
+    else if (ui.pick_from == 3)
+        sy_leave();
     if (to == 1)
         g_enter();
     else if (to == 2)
         ctl_set(1);
+    else if (to == 3)
+        sy_enter();
     else {
         set_view(V_STORY);
         say("STORYBOX", "BACK");
@@ -2090,7 +2129,7 @@ static void pick_input(uint32_t btn, uint32_t keys)
             continue;
         }
         if (keys >> i & 1u) {
-            if (i == 0 || i == 2 || i == 4) {
+            if (i == 0 || i == 2 || i == 4 || i == 6) {   /* F G A B: StoryBox, Groove, Controller, (0.10.26) Synth */
                 pick_close((int)i / 2);
                 return;
             }
@@ -2359,6 +2398,11 @@ static void input(void)
     }
     if (ui.ctl) {                                /* (0.9) the Controller mode: its own panel */
         ctl_input(btn, keys);
+        return;
+    }
+    if (ui.synth) {                              /* (0.10.26) Synth: its own panel, its own punch-in */
+        sy_input(btn, keys);
+        midi_in();                               /* (the EP's clock and notes: its tempo, its keys) */
         return;
     }
     ch = btn ^ ui.btn;
@@ -2816,6 +2860,10 @@ static const char *view_hint(void)
 static void draw_head(void)                     /* along the very top: the page and its dots; the battery */
 {
     char t[24];
+    if (ui.synth) {
+        sy_head();
+        return;
+    }
     int k;
     int32_t x, pg = ui.help == B_HOME + 1 ? -1 : ui.view < NPAGES ? page_pos(ui.view) : -1;
     /* (0.10.1) Groove: a metronome: a small circle blinking on each beat, yellow on the bar's first */
@@ -2857,6 +2905,10 @@ static void draw_head(void)                     /* along the very top: the page 
 static void draw_bar(void)
 {
     int msg = plat_ms() < ui.msg_until;
+    if (ui.synth) {
+        sy_bar();
+        return;
+    }
     const char *hint = view_hint();
     uint32_t h = hash(hash(hash(2166136261u, proj.piece | (uint32_t)ui.view << 8 | (uint32_t)ui.lead << 16 | (uint32_t)ui.help << 17),
                            (uint32_t)msg),
@@ -3948,22 +4000,22 @@ static void draw_groove(void)
     for (l = 0; l < EN_GL; l++)                  /* (0.10.11: five) */
         g_lane_row(l, 2 + l * 28, 27);
 }
-static void draw_pick(void)                     /* (0.10) the modes */
+static void draw_pick(void)                     /* (0.10) the modes; (0.10.26) and Synth */
 {
-    static const char *const N[3] = {"StoryBox", "Groove", "Controller"},
-                             *const D[3] = {"the stories, acts and one-shots", "live loops over the beat",
-                                            "everything sends MIDI; silent"};
-    static const char K[3][2] = {"F", "G", "A"};
+    static const char *const N[4] = {"StoryBox", "Groove", "Controller", "Synth"},
+                             *const D[4] = {"the stories, acts and one-shots", "live loops over the beat",
+                                            "everything sends MIDI; silent", "play it live: leads, keys, swells"};
+    static const char K[4][2] = {"F", "G", "A", "B"};
     int i;
-    for (i = 0; i < 3; i++) {
-        const int32_t y = 6 + i * 46;
+    for (i = 0; i < 4; i++) {
+        const int32_t y = 2 + i * 35;
         const int here = i == ui.pick_from;
-        const uint16_t c = i == 0 ? K_ACC : i == 1 ? K_PAD : K_PULSE;
-        cv_round(6, y, 228, 42, 6, here ? K_PANEL : mix(K_BG, K_PANEL, 8));
-        cv_round(12, y + 7, 28, 28, 5, c);
-        text_c(26, y + 9, &FONT_B, K[i], K_BG);
-        cv_text(50, y + 4, &FONT_B, N[i], c);
-        cv_text(50, y + 24, &FONT_XS, here ? "(here now)" : D[i], K_DIM);
+        const uint16_t c = i == 0 ? K_ACC : i == 1 ? K_PAD : i == 2 ? K_PULSE : K_BELL;
+        cv_round(6, y, 228, 33, 6, here ? K_PANEL : mix(K_BG, K_PANEL, 8));
+        cv_round(12, y + 5, 23, 23, 5, c);
+        text_c(23, y + 6, &FONT_B, K[i], K_BG);
+        cv_text(46, y + 1, &FONT_B, N[i], c);
+        cv_text(46, y + 18, &FONT_XS, here ? "(here now)" : D[i], K_DIM);
     }
 }
 
@@ -4323,9 +4375,15 @@ static int ring_focus(void)                      /* an instrument's page: its ri
 {
     return ui.view == V_PAD ? 0 : ui.view == V_BELLS ? 1 : ui.view == V_BASS ? 2 : ui.view == V_PULSE ? 3 : -1;
 }
+#include "synth_ui.c"                          /* (0.10.26) Synth mode */
+
 static void draw_main(void)
 {
     uint32_t h, i;
+    if (ui.synth) {
+        sy_main();
+        return;
+    }
     int what = ui.help ? 1 : ui.view == V_STORY ? 2 : ui.view == V_LEAD ? 3 : ui.view == V_CTRL ? 14 : ui.view == V_GROOVE ? 15 : ui.view == V_PICK ? 16 : ui.view == V_SPACE ? 4 : ui.view >= V_REV ? 5 :
                ui.view == V_GARDEN ? 6 : ui.view == V_SETUP ? 7 : ui.view == V_SYSTEM ? 8 : ui.view == V_MIX ? 9 :
                ui.view == V_COLR ? 17 : ui.view == V_BT ? 11 : ui.view == V_SHOTS ? 12 : ui.view == V_VIZ ? 13 : 0;
@@ -4498,6 +4556,8 @@ static void draw_knobs(void)
 {
     uint32_t h = hash(hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), proj.piece), i;
     int now_touch = plat_ms() < ui.touch_until;
+    if (ui.synth && sy_card_up())
+        return;
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
     h = hash(hash(h, (uint32_t)now_touch), ui.timer ? (ui.timer_end - plat_ms()) / 60000u : 0u);
@@ -4512,7 +4572,8 @@ static void draw_knobs(void)
         char t[16];
         const uint16_t TC[4] = {K_PAD, K_BELL, K_BASS, K_PULSE};
         uint16_t own = ui.view == V_MIX || ui.view == V_COLR || ui.view == V_SPACE ? TC[i] : ui.view == V_PAD ? K_PAD : ui.view == V_BELLS ? K_BELL :
-                       ui.view == V_BASS ? K_BASS : ui.view == V_PULSE ? K_PULSE : K_PAD;   /* (an instrument's: its colour) */
+                       ui.view == V_BASS ? K_BASS : ui.view == V_PULSE ? K_PULSE : ui.view == V_SYNTH ? sy_col() : K_PAD;   /* (an
+                                                  * instrument's: its colour; Synth's section's) */
         uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : own;
         if (k == K_NONE)
             continue;
@@ -4559,6 +4620,10 @@ static int breath(void)                          /* lit, then fading down to dar
 static void leds(void)
 {
     uint32_t b = 0, k = 0, km = 0, kd = 0, i, ap = lead_pool(), db, play = 1u << B_PLAY;
+    if (ui.synth) {
+        sy_leds();
+        return;
+    }
     if (ui.pick || ui.groove) {                  /* (0.10) the modes, Groove: GLO lit; Groove: PLAY while it plays, REC while
                                                   * the lane records, the keys down */
         const int st = en_g_state[ui.glane];

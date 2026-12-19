@@ -212,6 +212,21 @@ extern volatile uint8_t en_g_free, en_g_bpm, en_g_beats;   /* (0.10.2) the first
 int en_g_tempo(void);                           /* (0.10.5) the tempo now */
 extern volatile uint16_t en_g_bpmn;             /* counts the tempos it set */
 
+/* (0.10.26) Synth mode: one sound on the keys, played live over the EP-133. It is Groove's engine with no loops: the
+ * Lead lane alone, its synth (en_gset(EN_GL_LEAD, 0, w): 10 Saw and 11 Strings are Synth's own) or a lead instrument,
+ * shaped by these (en_sset). Notes: en_gnote(EN_GL_LEAD, ...). Keys always sound (a stopped tape lets go); the clock is
+ * its own unless MIDI clock comes in, which it follows (its tempo measured: the echo, the LFO and the arp keep to it);
+ * a MIDI start puts the beat back to one, a stop is left alone */
+enum { EN_S_ATT, EN_S_DEC, EN_S_SUS, EN_S_REL, EN_S_RES, EN_S_FENV, EN_S_SHAPE, EN_S_GLIDE, EN_S_MONO,
+       EN_S_APAT, EN_S_ARATE, EN_S_AOCT, EN_S_AGATE, EN_S_N };
+#define EN_S_NARP 5                             /* the arp's patterns: Off, Up, Down, Up-down, Random */
+#define EN_S_NRATE 6                            /* its speeds: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 */
+void en_synth(int on);                          /* (Groove on first: en_groove(1)) */
+void en_sset(int what, int v);
+extern volatile uint8_t en_s_on, en_s_bpm;      /* (UI) Synth on; the tempo of the clock it follows (0: none) */
+extern volatile int8_t en_s_arp_note;           /* (UI) the arp's note sounding (-1: none) */
+extern volatile uint8_t en_s_arp_step;          /* (UI) its step, counting */
+
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */
 int en_scale(uint32_t pool, int *steps);       /* the pool's pitch classes (relative), ascending; count */
