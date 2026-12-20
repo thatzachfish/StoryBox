@@ -260,6 +260,9 @@ static int project_valid(void)                  /* an older format: the recipes 
             proj.sky = 0;
         if (proj.ctrl > 16)
             proj.ctrl = 0;
+        for (i = 0; i < 3; i++)                  /* (0.10.31) */
+            if (proj.nature[i] > 100)
+                proj.nature[i] = 0;
     }
     if (proj.magic != PROJ_MAGIC || !pool_ok(proj.pool) || !pars_ok(proj.par))
         return 0;
@@ -439,4 +442,6 @@ void project_apply(void)
     en_pool(proj.pool);
     en_prog(proj.piece);
     en_answer(proj.answer);
+    for (i = 0; i < 3; i++)                      /* (0.10.31) Rain, Night, Thunder */
+        en_nature(i, proj.nature[i]);
 }

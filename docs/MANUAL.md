@@ -669,6 +669,15 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Rain, Night and Thunder (0.10.31)
+
+The Nature page has all four now, each its own level: **Surf** (the act's, as before), and new, the same in every
+act and kept when the FM-1 is off: **Rain** (low: a drizzle, single drops; high: a downpour, its roar and its body),
+**Night** (crickets, two or three, a katydid's faint trill, and a frog now and then; more of them turned up), and
+**Thunder** (a distant roll now and then, sometimes a nearer one with a crack; more often turned up). All made by the
+synth, not recordings. Like Surf they rest with the music, fading in and out over a few seconds, and Groove and
+Synth leave them out.
+
 ### The loop's place, explained (0.10.31)
 
 On the Acts page, Deviate at 100 sets the chords free: there is no loop then, so its bar isn't drawn. The page now
@@ -676,15 +685,11 @@ says so, in the bar's place.
 
 ### Two memory tests to hear (0.10.30)
 
-Two ways to free more memory change the sound a little, so they are switches to compare by ear, on the Nature page
-(they're off again at every power-on):
-
-- **Rev test** (knob 2): Full, or Half: the reverb run at half rate. It would free 34 KB and half the reverb's work;
-  its tail loses some of its top sparkle.
-- **Tape test** (knob 3): 16-bit, or 8-bit: the long echo kept as 8-bit. It would free 34 KB (or double the loop to
-  6 s); it adds a little hiss to the repeats.
-
-Nothing is freed yet: tell us which you'd keep.
+Two ways to free more memory change the sound a little, so they are a switch to compare by ear: **Mem test**, the
+Pad page's knob 4 (0.10.31; off again at every power-on). Reverb: the reverb at half rate (it would free 34 KB and half
+the reverb's work; its tail loses some of its top sparkle). Tape: the long echo kept as 8-bit (it would free 34 KB,
+or double the loop to 6 s; a little hiss on the repeats). Both: the two together. Nothing is freed yet: tell us which
+you'd keep.
 
 ### More room, part two (0.10.29)
 

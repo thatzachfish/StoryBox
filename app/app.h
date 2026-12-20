@@ -77,7 +77,8 @@ typedef struct {
     uint8_t sky;                         /* 0.8.26: the Visualizer's Sky, the interface's colours (0 Dawn, today's) */
     uint8_t ctrl;                        /* 0.9: Controller: 0 off, else the MIDI channel (1..16) the keys and the
                                           * Controller page's knobs play on */
-    uint8_t rsv[13];                     /* room to grow */
+    uint8_t nature[3];                   /* 0.10.31: Rain, Night, Thunder, 0..100, the player's (an older save: 0, off) */
+    uint8_t rsv[10];                     /* room to grow */
 } project_t;
 
 extern project_t proj;

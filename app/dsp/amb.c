@@ -6455,6 +6455,219 @@ static void render_surf(uint32_t n)
     }
 }
 
+/* (0.10.31) Nature: Rain, Night, Thunder (Surf's company, the player's, not an act's: en_nature). Synthesised, as
+ * Surf is; each rests with the music, in and out over seconds. */
+static volatile uint8_t nat_want[3];             /* 0..100: Rain, Night, Thunder */
+static float nat_lvl[3];
+static uint32_t nat_rng = 0x6C8E9CF5u;
+static inline float nat_nz(void)                 /* white, -1 .. 1 */
+{
+    nat_rng = nat_rng * 1664525u + 1013904223u;
+    return (float)(int32_t)nat_rng * (1.0f / 2147483648.0f);
+}
+static inline float nat_u(void) { return 0.5f + 0.5f * nat_nz(); }   /* 0 .. 1 */
+
+/* Rain: a hiss (two noises, each band-limited: brighter and fuller as it grows) and drops, each a short ringing plink
+ * somewhere in the field; drizzle mostly drops, a downpour mostly roar */
+#define RN_DROPS 6
+static struct { float f1, f2, y1, y2, g, dec, pan; } rn_d[RN_DROPS];
+static float rn_hp[2], rn_lp[2][2], rn_lo[2];
+static void render_rain(uint32_t n)
+{
+    const float r = nat_lvl[0], bed = r * r * 0.17f, kl = 0.18f + 0.5f * r, rate = (6.0f + 50.0f * r) / EN_SR;
+    uint32_t j;
+    int c, i;
+    for (j = 0; j < n; j++) {
+        float o[2];
+        if (nat_u() < rate) {                    /* a drop */
+            for (i = 0; i < RN_DROPS && rn_d[i].g > 0.0005f; i++)
+                ;
+            if (i < RN_DROPS) {
+                const float f = 1800.0f + 4200.0f * nat_u() * nat_u(), w = FM_TWO_PI * f / EN_SR;
+                rn_d[i].f1 = 2.0f * fm_cosf(w) * 0.9985f, rn_d[i].f2 = -0.9985f * 0.9985f;
+                rn_d[i].y1 = rn_d[i].y2 = 0.0f;
+                rn_d[i].g = (0.25f + 0.75f * nat_u()) * (0.35f + 0.4f * (1.0f - r));
+                rn_d[i].dec = fm_expf(-1.0f / ((0.004f + 0.012f * nat_u()) * EN_SR));
+                rn_d[i].pan = nat_u();
+                rn_d[i].y1 = rn_d[i].g * 0.3f;   /* (struck) */
+            }
+        }
+        for (c = 0; c < 2; c++) {                /* the bed: each side its own noise */
+            float x = nat_nz(), h;
+            rn_lp[c][0] += (x - rn_lp[c][0]) * kl;
+            rn_lp[c][1] += (rn_lp[c][0] - rn_lp[c][1]) * kl;
+            rn_hp[c] += (rn_lp[c][1] - rn_hp[c]) * 0.07f;   /* (~500 Hz up) */
+            h = rn_lp[c][1] - rn_hp[c];
+            rn_lo[c] += (x - rn_lo[c]) * 0.004f;            /* a downpour's body, low */
+            o[c] = (h + rn_lo[c] * 6.0f * r) * bed;
+        }
+        for (i = 0; i < RN_DROPS; i++) {
+            float y;
+            if (rn_d[i].g <= 0.0005f)
+                continue;
+            y = rn_d[i].f1 * rn_d[i].y1 + rn_d[i].f2 * rn_d[i].y2;
+            rn_d[i].y2 = rn_d[i].y1, rn_d[i].y1 = y * rn_d[i].dec;
+            rn_d[i].g *= rn_d[i].dec;
+            o[0] += y * (1.0f - rn_d[i].pan) * r;
+            o[1] += y * rn_d[i].pan * r;
+        }
+        mixl[j] += o[0], mixr[j] += o[1];
+        rsend[j] += (o[0] + o[1]) * 0.12f;
+    }
+}
+
+/* Night: crickets (two or three, each its own chirp: pulses of a ~4.5 kHz tone, in threes or fours), a katydid's
+ * faint trill, and now and then a frog (a croak or two: a buzzy low tone, falling a little) */
+static struct { float ph, f, t, per, np, pan, on; } nt_c[3];
+static float nt_kt, nt_kph, nt_klp, nt_ky1, nt_ky2, nt_frog_t = 6.0f, nt_fph, nt_fdur, nt_ff, nt_fpan;
+static int nt_fn;
+static void render_night(uint32_t n)
+{
+    const float v = nat_lvl[1], dt = 1.0f / EN_SR;
+    uint32_t j;
+    int i;
+    if (nt_c[0].f == 0.0f)                       /* (the first time: who's singing) */
+        for (i = 0; i < 3; i++) {
+            nt_c[i].f = 4100.0f + 900.0f * nat_u();
+            nt_c[i].per = 0.55f + 0.5f * nat_u();
+            nt_c[i].np = (float)(3 + (int)(nat_u() * 1.99f));
+            nt_c[i].pan = 0.15f + 0.7f * nat_u();
+            nt_c[i].t = nat_u() * nt_c[i].per;
+        }
+    for (i = 0; i < 3; i++)                      /* the third only when it's loud */
+        nt_c[i].on = i < 2 || v > 0.5f ? 1.0f : 0.0f;
+    nt_frog_t -= (float)n * dt;
+    if (nt_frog_t <= 0.0f && nt_fn <= 0) {       /* a frog: one croak, or two */
+        nt_fn = nat_u() < 0.5f ? 1 : 2;
+        nt_fdur = 0.0f;
+        nt_ff = 180.0f + 160.0f * nat_u();
+        nt_fpan = 0.2f + 0.6f * nat_u();
+        nt_frog_t = (6.0f + 20.0f * nat_u()) * (1.4f - v);
+    }
+    for (j = 0; j < n; j++) {
+        float l = 0.0f, r = 0.0f;
+        for (i = 0; i < 3; i++) {
+            float pt, e = 0.0f, x;
+            nt_c[i].t += dt;
+            if (nt_c[i].t >= nt_c[i].per)
+                nt_c[i].t -= nt_c[i].per;
+            pt = nt_c[i].t * 33.0f;              /* (a pulse every 30 ms) */
+            if (pt < nt_c[i].np && nt_c[i].on > 0.0f) {
+                const float q = pt - (float)(int)pt;
+                e = q < 0.6f ? fm_sin_pi(q * (1.0f / 0.6f)) : 0.0f;
+                e *= e;
+            }
+            nt_c[i].ph += nt_c[i].f * dt;
+            if (nt_c[i].ph >= 1.0f)
+                nt_c[i].ph -= 1.0f;
+            if (e > 0.0f) {
+                x = sine(nt_c[i].ph) * e * 0.3f;
+                l += x * (1.0f - nt_c[i].pan), r += x * nt_c[i].pan;
+            }
+        }
+        {                                        /* the katydid: a high band of noise, trilled, coming and going */
+            float x;
+            nt_kt += dt * 0.07f;
+            if (nt_kt >= 1.0f)
+                nt_kt -= 1.0f;
+            nt_kph += 48.0f * dt;
+            if (nt_kph >= 1.0f)
+                nt_kph -= 1.0f;
+            x = nat_nz() * 0.06f;                /* (a band at ~7 kHz: two poles, r 0.97) */
+            nt_klp = 1.0525f * nt_ky1 - 0.9409f * nt_ky2 + x;   /* (2 r cos(2 pi 7000 / 44100), -r^2) */
+            nt_ky2 = nt_ky1, nt_ky1 = nt_klp;
+            x = nt_klp * (0.5f + 0.5f * sine(nt_kph)) * (0.5f + 0.5f * sine(nt_kt)) * 0.1f;
+            l += x * 0.4f, r += x * 0.6f;
+        }
+        if (nt_fn > 0) {                         /* the frog's croak: 160 ms, pulsed, falling */
+            const float T = 0.16f, q = nt_fdur / T;
+            float x, e;
+            nt_fdur += dt;
+            e = fm_sin_pi(fm_clampf(q, 0.0f, 1.0f));
+            nt_fph += nt_ff * (1.0f - 0.15f * q) * dt;
+            if (nt_fph >= 1.0f)
+                nt_fph -= 1.0f;
+            x = fm_tanhf(3.0f * sine(nt_fph)) * (0.55f + 0.45f * sine(nt_fdur * 38.0f - (float)(int)(nt_fdur * 38.0f))) * e * 0.4f;
+            l += x * (1.0f - nt_fpan), r += x * nt_fpan;
+            if (nt_fdur >= T + (nt_fn > 1 ? 0.09f : 0.0f)) {   /* (a little gap before the second) */
+                nt_fn--;
+                nt_fdur = 0.0f;
+            }
+        }
+        mixl[j] += l * v, mixr[j] += r * v;
+        rsend[j] += (l + r) * v * 0.3f;
+    }
+}
+
+/* Thunder: now and then a distant roll (low noise, swelling in, grumbling, dying away over seconds); sometimes a
+ * nearer one, a crack first. Much of it into the reverb */
+static float tn_wait = 8.0f, tn_t = -1.0f, tn_len, tn_crack, tn_pan, tn_lp[2][2], tn_gr, tn_grt, tn_ck[2];
+static void render_thunder(uint32_t n)
+{
+    const float v = nat_lvl[2], dt = 1.0f / EN_SR;
+    uint32_t j;
+    int c;
+    if (tn_t < 0.0f) {
+        tn_wait -= (float)n * dt;
+        if (tn_wait > 0.0f)
+            return;
+        tn_t = 0.0f;
+        tn_len = 4.0f + 5.0f * nat_u();
+        tn_crack = nat_u() < 0.3f ? 1.0f : 0.0f;  /* (a near one: louder, a crack first) */
+        tn_pan = 0.2f + 0.6f * nat_u();
+        tn_wait = (12.0f + 40.0f * nat_u()) * (1.5f - v);
+    }
+    for (j = 0; j < n; j++) {
+        const float q = tn_t / tn_len, near = tn_crack, k = near > 0.0f ? 0.03f : 0.012f;
+        float e = q < 0.12f ? q * (1.0f / 0.12f) : fm_expf(-(q - 0.12f) * 4.0f), cr = 0.0f;
+        if ((j & 255u) == 0u && nat_u() < 0.06f)   /* the grumble: a new target now and then */
+            tn_grt = 0.3f + 0.7f * nat_u();
+        tn_gr += (tn_grt - tn_gr) * 0.0004f;
+        e *= 0.4f + tn_gr;
+        if (near > 0.0f && tn_t < 0.18f)         /* the crack: bright, quick */
+            cr = fm_expf(-tn_t * 22.0f) * 0.55f;
+        for (c = 0; c < 2; c++) {
+            float x = nat_nz(), y, z;
+            tn_lp[c][0] += (x - tn_lp[c][0]) * k;
+            tn_lp[c][1] += (tn_lp[c][0] - tn_lp[c][1]) * k;
+            y = tn_lp[c][1] * e * (near > 0.0f ? 4.2f : 2.7f);
+            tn_ck[c] += (x - tn_ck[c]) * 0.35f;
+            z = (y + tn_ck[c] * cr) * v;
+            if (c)
+                mixr[j] += z * tn_pan, rsend[j] += z * 0.5f;
+            else
+                mixl[j] += z * (1.0f - tn_pan), rsend[j] += z * 0.5f;
+        }
+        tn_t += dt;
+        if (tn_t >= tn_len) {
+            tn_t = -1.0f;
+            break;
+        }
+    }
+}
+
+static void render_nature(uint32_t n)
+{
+    int i;
+    for (i = 0; i < 3; i++) {
+        const float want = en_playing && !en_g_on ? (float)nat_want[i] * 0.01f : 0.0f;
+        nat_lvl[i] += (want - nat_lvl[i]) * fm_minf((float)n / ((en_playing ? 3.0f : 0.8f) * EN_SR), 1.0f);
+    }
+    if (en_g_on)                                 /* (Groove and Synth: their own sound, as Surf is 0 there) */
+        return;
+    if (nat_lvl[0] > 0.0005f)
+        render_rain(n);
+    if (nat_lvl[1] > 0.0005f)
+        render_night(n);
+    if (nat_lvl[2] > 0.0005f)
+        render_thunder(n);
+}
+void en_nature(int which, int level)
+{
+    if ((unsigned)which < 3u)
+        nat_want[which] = (uint8_t)(level < 0 ? 0 : level > 100 ? 100 : level);
+}
+
 /* StoryBox 0.4: each instrument's own effect. A track is rendered alone (the mix so far set aside, put back after)
  * so its effect touches only it. Shimmer: the pad an octave up (rectified: its frequency doubled), into the reverb.
  * Drive: the bass through tanh, as loud at its middle. Punch (0.7, Crush's place): the drums' hits forward */
@@ -7157,6 +7370,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         midi(0x84, c2_moff[j], 0);
     c2_mn = 0;
     render_surf(n);
+    render_nature(n);                            /* (0.10.31) Rain, Night, Thunder */
     render_buzz(n);
     const int pumping = en_g_on && g_pump;
     for (j = 0; j < n; j++) {

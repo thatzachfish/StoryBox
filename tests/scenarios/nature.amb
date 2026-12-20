@@ -1,0 +1,13 @@
+# (0.10.31) the Nature page: Surf, Rain, Night, Thunder, each its level; and the Mem test on the Pad page
+wait 500
+turn SELECT 4
+wait 300
+expect view 3
+spin K2 7
+spin K3 7
+spin K4 7
+wait 4000
+shot nature.png
+peakreset
+wait 3000
+expect peak_db_min -60
