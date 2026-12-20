@@ -669,6 +669,11 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### More room, part two (0.10.29)
+
+About 42 KB more of the working memory free: the screen is drawn a half at a time (it looks the same), and the sound
+is mixed in blocks half as long (3 ms). If the Load on the Settings page reads much higher than in 0.10.28, say so.
+
 ### More room (0.10.28)
 
 Nothing new to play: StoryBox uses about 80 KB less of the FM-1's working memory, room for what comes next. The

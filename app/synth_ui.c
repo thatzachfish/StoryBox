@@ -1139,7 +1139,8 @@ static void sy_main(void)
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
-    cv_begin(240, MAIN_H, K_BG);
+    for (ui_pass = 0; ui_pass < MAIN_H / CV_ROWS; ui_pass++) {   /* (0.10.28: in two halves) */
+    cv_part(ui_pass * CV_ROWS, CV_ROWS, K_BG);
     if (sy.list)
         sy_pic_list();
     else
@@ -1157,7 +1158,9 @@ static void sy_main(void)
         cv_text(232 - text_w(&FONT_XS, SY_FAM_PLAYS[SY_SND[sy.snd].fam]), 124, &FONT_XS,
                 SY_FAM_PLAYS[SY_SND[sy.snd].fam], K_DIM);
     }
-    cv_blit(0, MAIN_Y);
+    cv_blit(0, MAIN_Y + ui_pass * CV_ROWS);
+    }
+    ui_pass = 0;
 }
 /* HOME held: the controls card, the whole screen: the twelve buttons where they sit on the panel, with their Synth jobs,
  * coloured by kind (a section's colour, or yellow: one job), then the knobs' and the keys' */
@@ -1172,7 +1175,9 @@ static void sy_card(void)
         return;
     sy.sig_card = 1u;
     for (half = 0; half < 2; half++) {
-        cv_begin(240, 120, K_BG);
+        int sub;
+        for (sub = 0; sub < 2; sub++) {           /* (0.10.28: each half in two parts, the canvas 72 rows) */
+        cv_part(sub * CV_ROWS, sub ? 120 - CV_ROWS : CV_ROWS, K_BG);
         if (half == 0) {
             cv_text(8, 1, &FONT_XS, "SYNTH . CONTROLS", K_ACC);
             for (i = 0; i < 12; i++) {           /* (the panel's two rows of six, read left to right, in rows of four) */
@@ -1209,6 +1214,7 @@ static void sy_card(void)
                 text_c(236 - bw / 2, 102, &FONT_XS, "SYNTH", K_BELL);
             }
         }
-        cv_blit(0, (uint32_t)(half * 120));
+        cv_blit(0, (uint32_t)(half * 120 + sub * CV_ROWS));
+        }
     }
 }
