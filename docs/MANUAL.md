@@ -669,6 +669,13 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### More room (0.10.28)
+
+Nothing new to play: StoryBox uses about 80 KB less of the FM-1's working memory, room for what comes next. The
+reverb and the sine table are kept as 16-bit numbers, the Echoplex (the short echo) runs at half rate, the pad and
+the drums share a mixing buffer, and the Bluetooth bug-hunt records are off. It should sound the same; tell us if the
+reverb's tails or the short echo sound any different.
+
 ### Synth mode fixes (0.10.27)
 
 SELECT now picks the sound (as PRESETS does), from any page or the sound list. SEQ has its own Punch-in page: pick

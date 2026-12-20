@@ -359,12 +359,18 @@ static int from8(const project8_t *o)            /* 0.7's: everything kept, the 
 
 int project_load(void)
 {
-    static union {
+    union pl_u {
         project_t p;
         project7_t p7;
         project8_t p8;
-    } buf;
+    } *const bp = (union pl_u *)en_boot_scratch(sizeof(union pl_u));   /* (0.10.28) power-on only: in the reverb's
+                                                  * memory, lent before the sound starts (app_init: en_boot_done) */
+#define buf (*bp)
     int n;
+    if (!bp) {
+        project_defaults();
+        return -1;
+    }
     memset(&buf, 0, sizeof buf);
     n = plat_store_load(OBJ_PROJ, &buf, sizeof buf);
     if (n >= 8 && buf.p.magic == PROJ_MAGIC && buf.p.format == 7u && n >= (int)sizeof(project7_t) - 16) {
@@ -391,6 +397,7 @@ int project_load(void)
     project_defaults();
     return -1;
 }
+#undef buf
 
 int project_save(void)
 {
