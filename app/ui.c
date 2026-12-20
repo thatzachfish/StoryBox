@@ -3328,6 +3328,9 @@ static void draw_perform(void)
             x += 2;                              /* (a chord's) */
         }
     }
+    if (ns > 0 && en_playing && !(bars > 0 && bar >= 0))   /* (0.10.31) why the loop isn't drawn */
+        text_c(120, 54, &FONT_XS, proj.par[P_FREEDOM] >= 100 ? "Deviate at 100: chords free, no loop" : "the loop shows from its next start",
+               K_DIM);
     draw_oneshots(cur, 78);                      /* (0.8.14: back at the bottom, as in 0.8.12) */
     draw_act_tiles(cur, cur, next, 102);
 }
@@ -4536,7 +4539,7 @@ static void draw_main(void)
                      (uint32_t)(tr.pending + 1) << 22 | (uint32_t)tr.on << 30);
         h = hash(h, (uint32_t)tr.piece | (uint32_t)proj.par[P_ROOT] << 8 | (uint32_t)ui.sting_k << 16 |
                         (uint32_t)en_theme_busy() << 20 | (uint32_t)(plat_ms() - ui.sting_t < 2500u) << 22);
-        h = hash(h, (uint32_t)ch_hist_n | (uint32_t)(en_drift * 30.0f) << 16);
+        h = hash(h, (uint32_t)ch_hist_n | (uint32_t)(en_drift * 30.0f) << 16 | (uint32_t)(proj.par[P_FREEDOM] >= 100) << 31);
         break;
     default:
         if (ring_focus() >= 0) {

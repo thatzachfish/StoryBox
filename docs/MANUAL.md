@@ -669,6 +669,11 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### The loop's place, explained (0.10.31)
+
+On the Acts page, Deviate at 100 sets the chords free: there is no loop then, so its bar isn't drawn. The page now
+says so, in the bar's place.
+
 ### Two memory tests to hear (0.10.30)
 
 Two ways to free more memory change the sound a little, so they are switches to compare by ear, on the Nature page
