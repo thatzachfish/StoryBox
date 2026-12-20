@@ -618,7 +618,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 
 /* ------------------------------------------------------------ commands --- */
 enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_PROG, C_STING, C_MUTE, C_BREAK, C_DSOLO,
-       C_LON, C_LOFF, C_FX, C_ANS, C_GROOVE, C_GNOTE, C_GREC, C_GLEN, C_GMUTE, C_GQ, C_GSET, C_SYNTH, C_SSET };
+       C_LON, C_LOFF, C_FX, C_ANS, C_GROOVE, C_GNOTE, C_GREC, C_GLEN, C_GMUTE, C_GQ, C_GSET, C_SYNTH, C_SSET, C_LAB };
 #define QN 256u                                   /* (0.5: from 64: a story's change posts some 50 values at once) */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -655,6 +655,7 @@ void en_gquant(int q) { post(C_GQ, 0, q); }
 void en_gquant_lane(int lane, int q) { post(C_GQ, (lane & 7) + 1, q); }
 void en_gset(int lane, int what, int v) { post(C_GSET, (lane & 7) | (what & 15) << 3, v); }
 void en_synth(int on) { post(C_SYNTH, on ? 1 : 0, 0); }
+void en_lab(int rv_half, int tape8) { post(C_LAB, (rv_half ? 1 : 0) | (tape8 ? 2 : 0), 0); }
 void en_sset(int what, int v) { post(C_SSET, what, v); }
 const char *const EN_MEL_NAME[EN_NMEL] = {"Bells", "Kalimba", "Marimba", "Vibes", "Guitar", "Glass", "Felt piano", "Koto"};   /* (0.8.19: Slide,
                                                   * Music box, Banjo became Guitar, Felt piano, Koto) */
@@ -2239,39 +2240,67 @@ static inline float allpass_mod(dl_t *d, float len, float x, float g)
     return z + g * v;
 }
 
-static inline void reverb(float in, float *ol, float *or_)
+/* (0.10.28, a test: Rev test on the Nature page) the reverb at half rate: every line half as long (pl_h 1), the
+ * tank run every other sample on the two averaged, its output eased between; half the RAM if kept, and half the work */
+static uint8_t pl_h, pl_ph;
+static float pl_lfo = 0.0001f, pl_acc, pl_l0, pl_l1, pl_r0, pl_r1, pl_sm[5];   /* (pl_sm: in and out, ~8 kHz) */
+#define DSH(n) (DS(n) >> pl_h)
+static inline void reverb_core(float in, float *ol, float *or_)
 {
-    float x, a, b, fb_l = tap(&dl[L_D2R], DS(3163)), fb_r = tap(&dl[L_D2L], DS(3720));
+    float x, a, b, fb_l = tap(&dl[L_D2R], DSH(3163)), fb_r = tap(&dl[L_D2L], DSH(3720));
     push(&dl[L_PRE], in);
-    x = tap(&dl[L_PRE], PRE_N);
+    x = tap(&dl[L_PRE], PRE_N >> pl_h);
     pl_bw += 0.6f * (x - pl_bw);
-    x = allpass(&dl[L_IN1], DS(142), pl_bw, 0.75f);
-    x = allpass(&dl[L_IN2], DS(107), x, 0.75f);
-    x = allpass(&dl[L_IN3], DS(379), x, 0.625f);
-    x = allpass(&dl[L_IN4], DS(277), x, 0.625f);
+    x = allpass(&dl[L_IN1], DSH(142), pl_bw, 0.75f);
+    x = allpass(&dl[L_IN2], DSH(107), x, 0.75f);
+    x = allpass(&dl[L_IN3], DSH(379), x, 0.625f);
+    x = allpass(&dl[L_IN4], DSH(277), x, 0.625f);
     {
-        float s = lfo_s + 0.0001f * lfo_c, c = lfo_c - 0.0001f * s;
+        float s = lfo_s + pl_lfo * lfo_c, c = lfo_c - pl_lfo * s;
         lfo_s = s;
         lfo_c = c;
     }
-    a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * lfo_s, x + pl_decay * fb_l, -0.7f);
+    a = allpass_mod(&dl[L_APL], (float)DSH(672) + (float)(EXC >> pl_h) * lfo_s, x + pl_decay * fb_l, -0.7f);
     push(&dl[L_D1L], a);
-    b = tap(&dl[L_D1L], DS(4453));
+    b = tap(&dl[L_D1L], DSH(4453));
     pl_damp_l += pl_dk * (b - pl_damp_l);
-    b = allpass(&dl[L_AP2L], DS(1800), pl_damp_l * pl_decay, pl_dd2);
+    b = allpass(&dl[L_AP2L], DSH(1800), pl_damp_l * pl_decay, pl_dd2);
     push(&dl[L_D2L], b);
-    a = allpass_mod(&dl[L_APR], (float)DS(908) + (float)EXC * lfo_c, x + pl_decay * fb_r, -0.7f);
+    a = allpass_mod(&dl[L_APR], (float)DSH(908) + (float)(EXC >> pl_h) * lfo_c, x + pl_decay * fb_r, -0.7f);
     push(&dl[L_D1R], a);
-    b = tap(&dl[L_D1R], DS(4217));
+    b = tap(&dl[L_D1R], DSH(4217));
     pl_damp_r += pl_dk * (b - pl_damp_r);
-    b = allpass(&dl[L_AP2R], DS(2656), pl_damp_r * pl_decay, pl_dd2);
+    b = allpass(&dl[L_AP2R], DSH(2656), pl_damp_r * pl_decay, pl_dd2);
     push(&dl[L_D2R], b);
-    *ol = 0.6f * (tap(&dl[L_D1R], DS(266)) + tap(&dl[L_D1R], DS(2974)) - tap(&dl[L_AP2R], DS(1913)) +
-                  tap(&dl[L_D2R], DS(1996)) - tap(&dl[L_D1L], DS(1990)) - tap(&dl[L_AP2L], DS(187)) -
-                  tap(&dl[L_D2L], DS(1066)));
-    *or_ = 0.6f * (tap(&dl[L_D1L], DS(353)) + tap(&dl[L_D1L], DS(3627)) - tap(&dl[L_AP2L], DS(1228)) +
-                   tap(&dl[L_D2L], DS(2673)) - tap(&dl[L_D1R], DS(2111)) - tap(&dl[L_AP2R], DS(335)) -
-                   tap(&dl[L_D2R], DS(121)));
+    *ol = 0.6f * (tap(&dl[L_D1R], DSH(266)) + tap(&dl[L_D1R], DSH(2974)) - tap(&dl[L_AP2R], DSH(1913)) +
+                  tap(&dl[L_D2R], DSH(1996)) - tap(&dl[L_D1L], DSH(1990)) - tap(&dl[L_AP2L], DSH(187)) -
+                  tap(&dl[L_D2L], DSH(1066)));
+    *or_ = 0.6f * (tap(&dl[L_D1L], DSH(353)) + tap(&dl[L_D1L], DSH(3627)) - tap(&dl[L_AP2L], DSH(1228)) +
+                   tap(&dl[L_D2L], DSH(2673)) - tap(&dl[L_D1R], DSH(2111)) - tap(&dl[L_AP2R], DSH(335)) -
+                   tap(&dl[L_D2R], DSH(121)));
+}
+
+static inline void reverb(float in, float *ol, float *or_)
+{
+    if (!pl_h) {
+        reverb_core(in, ol, or_);
+        return;
+    }
+    float l, r;
+    pl_sm[0] += 0.68f * (in - pl_sm[0]);         /* (what can't pass at half rate, kept out: its images too) */
+    in = pl_sm[0];
+    if (pl_ph) {
+        pl_l0 = pl_l1, pl_r0 = pl_r1;
+        reverb_core(0.5f * (pl_acc + in), &pl_l1, &pl_r1);
+        l = 0.5f * (pl_l0 + pl_l1), r = 0.5f * (pl_r0 + pl_r1);
+    } else {
+        pl_acc = in;
+        l = pl_l1, r = pl_r1;
+    }
+    pl_ph ^= 1;
+    pl_sm[1] += 0.68f * (l - pl_sm[1]), pl_sm[2] += 0.68f * (pl_sm[1] - pl_sm[2]);
+    pl_sm[3] += 0.68f * (r - pl_sm[3]), pl_sm[4] += 0.68f * (pl_sm[3] - pl_sm[4]);
+    *ol = pl_sm[2], *or_ = pl_sm[4];
 }
 
 static void plate_init(void)
@@ -2280,7 +2309,7 @@ static void plate_init(void)
     int k, i;
     for (k = 0; k < L_N; k++) {
         dl[k].b = p;
-        dl[k].n = DL_LEN[k];
+        dl[k].n = (DL_LEN[k] >> pl_h) + (pl_h ? 2 : 0);
         dl[k].i = 0;
         p += DL_LEN[k];
     }
@@ -2289,6 +2318,10 @@ static void plate_init(void)
     pl_bw = pl_damp_l = pl_damp_r = 0.0f;
     lfo_s = 0.0f;
     lfo_c = 1.0f;
+    pl_lfo = pl_h ? 0.0002f : 0.0001f;
+    pl_ph = 0;
+    pl_acc = pl_l0 = pl_l1 = pl_r0 = pl_r1 = 0.0f;
+    pl_sm[0] = pl_sm[1] = pl_sm[2] = pl_sm[3] = pl_sm[4] = 0.0f;
 }
 
 /* (0.10.28) power-on only, before the sound starts: the reverb's memory lent as scratch (the project's loader), then
@@ -2337,6 +2370,21 @@ static inline float tape_read(float d)           /* d quarter-rate samples ago *
     a = (float)tape[i0];
     c = (float)tape[i1];
     return (a + (c - a) * f) * (1.0f / 12000.0f);
+}
+/* (0.10.28, a test: Tape test on the Nature page) the tape as it would sound kept as 8-bit mu-law (G.711): each
+ * sample through the code and back; kept, that is half the tape's RAM, or twice the loop */
+static uint8_t lab_tape;
+static int16_t mulaw_rt(int16_t x)
+{
+    int s = x < 0, v = s ? -(int)x : (int)x, seg = 0, q, y;
+    if (v > 32635)
+        v = 32635;
+    v += 0x84;
+    for (q = v >> 7; q > 1 && seg < 7; q >>= 1)
+        seg++;
+    q = (v >> (seg + 3)) & 0x0F;                 /* (the code: s, seg, q; then back) */
+    y = (((q << 3) + 0x84) << seg) - 0x84;
+    return (int16_t)(s ? -y : y);
 }
 static inline int16_t s16(float x)
 {
@@ -2426,6 +2474,8 @@ static inline void echoes(float in, float *el, float *er, float *xl, float *xr)
         if (++tape_w >= TAPE_N)
             tape_w = 0;
         tape[tape_w] = s16(tape_acc * 0.25f + echo_fb * fb);
+        if (lab_tape)
+            tape[tape_w] = mulaw_rt(tape[tape_w]);
         tape_acc = 0.0f;
         tape_p1 = tape_c1;
         tape_p2 = tape_c2;
@@ -3445,6 +3495,13 @@ static void drain(void)
             break;
         }
         case C_GSET: if ((a & 7) < EN_GL) g_setting(a & 7, a >> 3, b); break;
+        case C_LAB:                              /* (0.10.30) the memory tests, to compare by ear */
+            if ((a & 1) != pl_h) {
+                pl_h = (uint8_t)(a & 1);
+                plate_init();
+            }
+            lab_tape = (uint8_t)(a >> 1 & 1);
+            break;
         case C_SYNTH:                            /* (0.10.26) Synth mode */
             s_arp_release();
             s_nh = 0;

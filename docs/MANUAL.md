@@ -669,6 +669,18 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Two memory tests to hear (0.10.30)
+
+Two ways to free more memory change the sound a little, so they are switches to compare by ear, on the Nature page
+(they're off again at every power-on):
+
+- **Rev test** (knob 2): Full, or Half: the reverb run at half rate. It would free 34 KB and half the reverb's work;
+  its tail loses some of its top sparkle.
+- **Tape test** (knob 3): 16-bit, or 8-bit: the long echo kept as 8-bit. It would free 34 KB (or double the loop to
+  6 s); it adds a little hiss to the repeats.
+
+Nothing is freed yet: tell us which you'd keep.
+
 ### More room, part two (0.10.29)
 
 About 42 KB more of the working memory free: the screen is drawn a half at a time (it looks the same), and the sound

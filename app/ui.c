@@ -47,7 +47,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_PLAYMODE, K_WANDER, K_FADE, K_ACT, K_TIMER
        K_VGRAV, K_VLEVEL, K_VSKY, K_VGLOW,   /* (0.8.25) the Visualizer's */
        K_CC1, K_CC2, K_CC3, K_CC4, K_CC5, K_CC6,  /* (0.9) the Controller's knobs: K1..K4, PRESETS, ALGORITHM */
        K_GLEN, K_GSND, K_GCUT, K_LRATE, K_LAMT, K_LSHAPE, K_LTGT, K_GQ,
-       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT, K_BTSPK, K_SNDTO, K_SY0, K_SY1, K_SY2, K_SY3 };   /* (0.10.26)
+       K_FECHO, K_FSPACE, K_FGRIT, K_FWOB, K_GPUMP, K_GDJ, K_GKIT, K_BTSPK, K_SNDTO, K_SY0, K_SY1, K_SY2, K_SY3, K_LABRV, K_LABTP };   /* (0.10.26)
                                                   * Synth's four: its section's */   /* (0.10.23) Connect's Speaker, Sound to */   /* (0.10.22) the Drums lane's Kit */   /* (0.10.18) the DJ filter, a knob */   /* (0.10.17) Pump, a knob on FX's third page */    /* (0.10.15) each Groove lane's effects: Echo, Space, Grit, Wobble */   /* (0.10.6) Groove: Sound (its own, or a synth), Cutoff, the LFO's four */                                  /* (0.10) Groove: the picked lane's Length */
 #define NGLENS 6                               /* (0.10) Groove's lengths: Auto, then beats (0.10.23: half a bar, then
                                                   * 1, 2, 4, 8 bars; before, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64) */
@@ -68,7 +68,8 @@ static uint8_t VIEW_KNOB[NVIEWS][4] = {     /* (0.10.3: not const: Groove's row 
     {P_TEMPO, P_MOTION, P_TENSION, K_WANDER},    /* (0.10.23: Motion in Structure's place, Structure to Acts) */
     {P_GROOVE, P_EVOLVE, P_FREEDOM, P_DRIFT},    /* (0.10.23: Steady, Restless, Deviate, Chord length) */
     {P_PAD, P_BELLS, P_BASS, P_PULSE},
-    {P_SURF, K_NONE, K_NONE, K_NONE},            /* (0.10.23) Nature: Surf (Rain, Night, Thunder to come) */
+    {P_SURF, K_LABRV, K_LABTP, K_NONE},          /* (0.10.23) Nature: Surf (Rain, Night, Thunder to come); (0.10.30)
+                                                  * two memory tests, to compare by ear */
     {P_REVERB, P_ECHO, P_ETIME, P_SHIMMER},      /* (0.10.23) Effects, one page: Drive and Punch gone */
     {P_PAD, P_SWELL, P_PADTONE, K_NONE},         /* (0.10.23: Bright gone) */
     {P_BELLS, P_DENSITY, P_MSOUND, P_BOCT},
@@ -94,7 +95,7 @@ static const char *KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Motion", "Tension", "Wander"},
     {"Steady", "Restless", "Deviate", "Chord len"},
     {"Pad", "Melody", "Bass", "Drums"},
-    {"Surf", "", "", ""},
+    {"Surf", "Rev test", "Tape test", ""},
     {"Reverb", "Echo", "Echo time", "Shimmer"},
     {"Level", "Swell", "Sound", ""},
     {"Level", "Density", "Sound", "Octave"},
@@ -1055,8 +1056,11 @@ static int sy_kget(int i);                      /* (0.10.26) Synth's knobs (synt
 static void sy_kset(int i, int v);
 static void sy_krange(int i, int *lo, int *hi);
 static void sy_ktext(int i, char *b);
+static uint8_t lab_rv, lab_tp;                   /* (0.10.30) the memory tests: not saved, off at power-on */
 static int knob_get(int k)
 {
+    if (k == K_LABRV || k == K_LABTP)
+        return k == K_LABRV ? lab_rv : lab_tp;
     if (k >= K_SY0 && k <= K_SY3)
         return sy_kget(k - K_SY0);
     if (k < P_NPARAMS)
@@ -1118,6 +1122,10 @@ static int knob_get(int k)
 }
 static void knob_range(int k, int *lo, int *hi)
 {
+    if (k == K_LABRV || k == K_LABTP) {
+        *lo = 0, *hi = 1;
+        return;
+    }
     if (k >= K_SY0 && k <= K_SY3) {
         sy_krange(k - K_SY0, lo, hi);
         return;
@@ -1139,6 +1147,8 @@ static const char *knob_name(int k)
 {
     if (k < P_NPARAMS)
         return en_param_info(k)->name;
+    if (k == K_LABRV || k == K_LABTP)
+        return k == K_LABRV ? "Rev test" : "Tape test";
     return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_PLAYMODE ? "Mode" : k == K_WANDER ? (!proj.wander ? "Wander" : proj.wander <= 50 ? "In order" : "Roaming") :
            k == K_FADE ? "Fade" : k == K_ACT ? "Act" : k == K_TIMER ? "Sleep" : k == K_ANSWER ? "Answer" :
            k == K_BTSPK ? "Speaker" : k == K_SNDTO ? "Sound to" : k == K_BTDEV ? "Pick" : k == K_BTOUT ? "Play on" : k == K_BTON ? "Bluetooth" : k == K_BTRANGE ? "Range" : k == K_SPK ? "FM-1 out" : k == K_VGRAV ? "Gravity" : k == K_VLEVEL ? "Tide" : k == K_VSKY ? "Sky" : k == K_VGLOW ? "Glow" : k >= K_CC1 && k <= K_CC6 ? "CC" : k == K_GLEN ? "Length" : k == K_GKIT ? "Kit" : k == K_GSND ? "Sound" : k == K_GCUT ? "Cutoff" :
@@ -1148,6 +1158,10 @@ static const char *knob_name(int k)
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
+    if (k == K_LABRV || k == K_LABTP) {
+        cpy(b, k == K_LABRV ? (v ? "Half" : "Full") : (v ? "8-bit" : "16-bit"));
+        return;
+    }
     if (k >= K_SY0 && k <= K_SY3) {
         sy_ktext(k - K_SY0, b);
         return;
@@ -1305,6 +1319,16 @@ static void knob_set(int k, int v)
     int lo, hi;
     if (k == K_CPU || k == K_NONE)
         return;
+    if (k == K_LABRV || k == K_LABTP) {
+        v = v > 0;
+        if (k == K_LABRV)
+            lab_rv = (uint8_t)v;
+        else
+            lab_tp = (uint8_t)v;
+        en_lab(lab_rv, lab_tp);
+        say(k == K_LABRV ? "REVERB" : "TAPE", k == K_LABRV ? (v ? "HALF RATE" : "FULL RATE") : (v ? "8-BIT" : "16-BIT"));
+        return;
+    }
     if (k >= K_SY0 && k <= K_SY3) {
         sy_kset(k - K_SY0, v);
         return;

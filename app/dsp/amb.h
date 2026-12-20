@@ -97,6 +97,7 @@ void en_param_text(int i, int v, char *buf);   /* the value as the screen shows 
 void en_init(void);
 void *en_boot_scratch(uint32_t bytes);            /* (0.10.28) power-on scratch (the reverb's memory, before the sound) */
 void en_boot_done(void);
+void en_lab(int rv_half, int tape8);             /* (0.10.30) tests to hear: the reverb at half rate, the tape 8-bit */
 void en_set(int param, int value);
 void en_pool(uint32_t pool);                   /* the scale, relative to the root (bit 0 always set) */
 void en_play(int on);
