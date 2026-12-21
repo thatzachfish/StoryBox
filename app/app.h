@@ -10,8 +10,6 @@
 #define APP_NAME "StoryBox"
 #define APP_SPLASH                       /* the loading screen in StoryBox's colours (ui_splash) */
 void ui_splash(void);
-#define APP_CANVAS_PX (240u * 72u)            /* (0.10.28) the canvas: half the screen's main area (ui.c cv_part: drawn in
-                                                  * two passes), 34 KB of RAM back */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_OVERLOAD                     /* (0.8.24) the render past 90 % of its time: app_overload sheds work */
 void app_overload(void);

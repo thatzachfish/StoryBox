@@ -3704,7 +3704,7 @@ static void drain(void)
 }
 
 /* --------------------------------------------------------------- render --- */
-#define BLK 128                                  /* (0.10.28: from 256, half the mix buffers; chunks were already any size) */
+#define BLK 256
 static float mixl[BLK], mixr[BLK], rsend[BLK], esend[BLK];
 /* (0.10.21) the second core's: the Lead (and its lane's synth and effects in Groove) rendered there, beside the rest,
  * then added in. cr: which set a renderer writes (0 the mix, 1 these) */

@@ -669,6 +669,11 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Smoother playing, part two (0.10.34)
+
+Snack Bar and Last Call still skipped. The screen is drawn in one go again, and the sound is mixed in 6 ms blocks
+again, as in 0.10.27 (the last build that played everything cleanly), giving back 0.10.29's memory savings.
+
 ### Smoother playing again (0.10.33)
 
 0.10.28's memory savings made the reverb and the instruments' tones much more work for the FM-1, and the busy acts

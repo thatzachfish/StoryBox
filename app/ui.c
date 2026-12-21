@@ -2699,18 +2699,7 @@ static void input(void)
 #define KNB_Y 16
 #define KNB_H 60
 #define MAIN_Y 76
-#define MAIN_H 144
-/* (0.10.28) the canvas holds 72 rows (app.h APP_CANVAS_PX: half the RAM): a taller picture is drawn twice, a half at a
- * time, each pass clipped to its rows (cv_part); what moves by itself steps only on the first (ui_pass) */
-#define CV_ROWS 72
-static uint8_t ui_pass;
-static void cv_part(int32_t off, uint32_t h, uint16_t bg)   /* rows off .. off+h-1 of the picture, h <= CV_ROWS */
-{
-    cv_begin(240, h, bg);
-    cv_oy = -off;
-    cv_y0 = 0;
-    cv_y1 = (int32_t)cv_h;
-}
+#define MAIN_H 144                             /* (the canvas: 240 x 144 at most) */
 #define BAR_Y 220
 #define BAR_H 20
 
@@ -3783,10 +3772,7 @@ static void draw_viz(void)
     int i, k, x, y;
     if (dt > 0.12f)
         dt = 0.12f;
-    if (ui_pass)                                 /* (0.10.28: the second half: the same moment) */
-        dt = 0.0f;
-    else
-        viz.last_ms = now;
+    viz.last_ms = now;
     viz.t += dt;
     for (i = 0; i < EN_NLOOP; i++)
         mel = fm_maxf(mel, en_loop_glow[i]);
@@ -3826,8 +3812,6 @@ static void draw_viz(void)
     }
     for (y = 0; y < 144; y++) {
         const float dy = (float)y - cy;
-        if (y + cv_oy < cv_y0 || y + cv_oy >= cv_y1)   /* (the other half's rows) */
-            continue;
         float u = -cx * ca + dy * sa, v = cx * sa + dy * ca;   /* along the surface, down through it */
         for (x = 0; x < 240; x++, u += ca, v -= sa) {
             float fk = (u + 160.0f) * (1.0f / 8.0f), fr, below = 1e9f;
@@ -4595,8 +4579,7 @@ static void draw_main(void)
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
-    for (ui_pass = 0; ui_pass < MAIN_H / CV_ROWS; ui_pass++) {
-    cv_part(ui_pass * CV_ROWS, CV_ROWS, K_BG);
+    cv_begin(240, MAIN_H, K_BG);
     switch (what) {
     case 1: draw_help(); break;
     case 2: draw_map(); break;
@@ -4622,9 +4605,7 @@ static void draw_main(void)
             draw_rings(ring_focus());
         break;
     }
-    cv_blit(0, MAIN_Y + ui_pass * CV_ROWS);
-    }
-    ui_pass = 0;
+    cv_blit(0, MAIN_Y);
 }
 
 /* the knobs, along the top as they are on the FM-1: a cell a knob, its ring (or pips, for a switch of a few
@@ -5278,14 +5259,15 @@ static void speak_dump(void)
  * (the canvas holds 144 rows) */
 void ui_splash(void)
 {
-    int32_t y0;
-    for (y0 = 0; y0 < 240; y0 += CV_ROWS) {     /* (0.10.28: in 72-row bands) */
-        cv_part(y0, (uint32_t)(240 - y0 < CV_ROWS ? 240 - y0 : CV_ROWS), K_BG);
-        draw_guy(120, 64, 0, 2);
-        text_c(120, 124, &FONT_B, APP_NAME, K_TEXT);
-        text_c(120, 146, &FONT_XS, "version " EN_VERSION, K_ACC);
-        text_c(120, 204, &FONT_XS, "stories, music box, sleep", K_DIM);
-        cv_blit(0, (uint32_t)y0);
+    int band;
+    for (band = 0; band < 2; band++) {
+        int32_t y0 = band ? 144 : 0, h = band ? 96 : 144;
+        cv_begin(240, (uint32_t)h, K_BG);
+        draw_guy(120, 64 - y0, 0, 2);
+        text_c(120, 124 - y0, &FONT_B, APP_NAME, K_TEXT);
+        text_c(120, 146 - y0, &FONT_XS, "version " EN_VERSION, K_ACC);
+        text_c(120, 204 - y0, &FONT_XS, "stories, music box, sleep", K_DIM);
+        cv_blit(0, y0);
     }
 }
 
@@ -5346,11 +5328,10 @@ void ui_frame(void)
         mutes_apply();
     if (!ui.dark && ui.timer && plat_ms() - ui.input_t > DARK_AFTER) {   /* the sleep timer on, untouched: dark */
         ui.dark = 1;
-        int32_t y0;
-        for (y0 = 0; y0 < 240; y0 += CV_ROWS) {
-            cv_begin(240, (uint32_t)(240 - y0 < CV_ROWS ? 240 - y0 : CV_ROWS), 0);
-            cv_blit(0, (uint32_t)y0);
-        }
+        cv_begin(240, 144, 0);
+        cv_blit(0, 0);
+        cv_begin(240, 96, 0);
+        cv_blit(0, 144);
         plat_lights(0, 0, 0, 0, 0);
     }
     if (ui.dark) {
