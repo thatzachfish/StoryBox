@@ -819,13 +819,13 @@ static float mtof(float n) { return 440.0f * tunefac * fm_exp2f((n - 69.0f) * (1
 
 /* a sine table: 1024 points a turn, plus one */
 #define SN 1024
-static int16_t sint[SN + 1];                    /* (0.10.28: 16-bit, half the RAM; its steps ~96 dB down) */
+static float sint[SN + 1];   /* (0.10.33: float again, as 16-bit it cost the pad and bells ~15% more work) */                    /* (0.10.28: 16-bit, half the RAM; its steps ~96 dB down) */
 static inline float sine(float ph)              /* ph in turns, any value >= 0 */
 {
     float x = (ph - (float)(int)ph) * (float)SN;
     int i = (int)x;
-    float f = x - (float)i, a = (float)sint[i];
-    return (a + ((float)sint[i + 1] - a) * f) * (1.0f / 32767.0f);
+    float f = x - (float)i, a = sint[i];
+    return a + (sint[i + 1] - a) * f;
 }
 
 /* ------------------------------------------------- slow random motion --- */
@@ -2271,12 +2271,11 @@ static const int DL_LEN[L_N] = {PRE_N, DS(142), DS(107), DS(379), DS(277), DS(67
                                 DS(3720), DS(908) + EXC + 2, DS(4217), DS(2656), DS(3163)};
 #define DL_TOTAL (PRE_N + DS(142) + DS(107) + DS(379) + DS(277) + DS(672) + DS(4453) + DS(1800) + DS(3720) + DS(908) + \
                   DS(4217) + DS(2656) + DS(3163) + 2 * (EXC + 2))
-/* (0.10.28) kept as 16-bit, as the tape is (half the RAM): a unit is PL_Q, so the tank has 2x (6 dB) of room over
- * full scale before it saturates (the loudest seen in the tests: 0.75); the rounding ~95 dB under full scale */
-#define PL_Q 16384.0f
-static int16_t pl_buf[DL_TOTAL] EN_POOL __attribute__((aligned(8)));
+/* (0.10.33) float again: kept as 16-bit (0.10.28) its conversions made the reverb ~70% more work, and the FM-1
+ * skipped on the busy acts; the RAM is there now (~137 KB free) */
+static float pl_buf[DL_TOTAL] EN_POOL __attribute__((aligned(8)));
 typedef struct {
-    int16_t *b;
+    float *b;
     int n, i;
 } dl_t;
 static dl_t dl[L_N];
@@ -2286,13 +2285,11 @@ static float pl_bw, pl_damp_l, pl_damp_r, pl_decay = 0.5f, pl_decay_t = 0.5f, pl
 static inline float tap(const dl_t *d, int k)
 {
     int j = d->i - k;
-    return (float)d->b[j < 0 ? j + d->n : j] * (1.0f / PL_Q);
+    return d->b[j < 0 ? j + d->n : j];
 }
 static inline void push(dl_t *d, float x)
 {
-    float q = x * PL_Q;
-    q = q > 32767.0f ? 32767.0f : q < -32767.0f ? -32767.0f : q;
-    d->b[d->i] = (int16_t)(q + (q >= 0.0f ? 0.5f : -0.5f));
+    d->b[d->i] = x;
     if (++d->i >= d->n)
         d->i = 0;
 }
@@ -2314,12 +2311,14 @@ static inline float allpass_mod(dl_t *d, float len, float x, float g)
  * tank run every other sample on the two averaged, its output eased between; half the RAM if kept, and half the work */
 static uint8_t pl_h, pl_ph;
 static float pl_lfo = 0.0001f, pl_acc, pl_l0, pl_l1, pl_r0, pl_r1, pl_sm[5];   /* (pl_sm: in and out, ~8 kHz) */
-#define DSH(n) (DS(n) >> pl_h)
-static inline void reverb_core(float in, float *ol, float *or_)
+#define DSH(n) (DS(n) >> H)
+/* (0.10.33) H a constant at each call (0 or 1), so every length folds to a number again: as a variable it cost the
+ * reverb ~70% more work, and the FM-1 skipped on the busy acts */
+static inline __attribute__((always_inline)) void reverb_core(float in, float *ol, float *or_, const int H)
 {
     float x, a, b, fb_l = tap(&dl[L_D2R], DSH(3163)), fb_r = tap(&dl[L_D2L], DSH(3720));
     push(&dl[L_PRE], in);
-    x = tap(&dl[L_PRE], PRE_N >> pl_h);
+    x = tap(&dl[L_PRE], PRE_N >> H);
     pl_bw += 0.6f * (x - pl_bw);
     x = allpass(&dl[L_IN1], DSH(142), pl_bw, 0.75f);
     x = allpass(&dl[L_IN2], DSH(107), x, 0.75f);
@@ -2330,13 +2329,13 @@ static inline void reverb_core(float in, float *ol, float *or_)
         lfo_s = s;
         lfo_c = c;
     }
-    a = allpass_mod(&dl[L_APL], (float)DSH(672) + (float)(EXC >> pl_h) * lfo_s, x + pl_decay * fb_l, -0.7f);
+    a = allpass_mod(&dl[L_APL], (float)DSH(672) + (float)(EXC >> H) * lfo_s, x + pl_decay * fb_l, -0.7f);
     push(&dl[L_D1L], a);
     b = tap(&dl[L_D1L], DSH(4453));
     pl_damp_l += pl_dk * (b - pl_damp_l);
     b = allpass(&dl[L_AP2L], DSH(1800), pl_damp_l * pl_decay, pl_dd2);
     push(&dl[L_D2L], b);
-    a = allpass_mod(&dl[L_APR], (float)DSH(908) + (float)(EXC >> pl_h) * lfo_c, x + pl_decay * fb_r, -0.7f);
+    a = allpass_mod(&dl[L_APR], (float)DSH(908) + (float)(EXC >> H) * lfo_c, x + pl_decay * fb_r, -0.7f);
     push(&dl[L_D1R], a);
     b = tap(&dl[L_D1R], DSH(4217));
     pl_damp_r += pl_dk * (b - pl_damp_r);
@@ -2353,7 +2352,7 @@ static inline void reverb_core(float in, float *ol, float *or_)
 static inline void reverb(float in, float *ol, float *or_)
 {
     if (!pl_h) {
-        reverb_core(in, ol, or_);
+        reverb_core(in, ol, or_, 0);
         return;
     }
     float l, r;
@@ -2361,7 +2360,7 @@ static inline void reverb(float in, float *ol, float *or_)
     in = pl_sm[0];
     if (pl_ph) {
         pl_l0 = pl_l1, pl_r0 = pl_r1;
-        reverb_core(0.5f * (pl_acc + in), &pl_l1, &pl_r1);
+        reverb_core(0.5f * (pl_acc + in), &pl_l1, &pl_r1, 1);
         l = 0.5f * (pl_l0 + pl_l1), r = 0.5f * (pl_r0 + pl_r1);
     } else {
         pl_acc = in;
@@ -2375,7 +2374,7 @@ static inline void reverb(float in, float *ol, float *or_)
 
 static void plate_init(void)
 {
-    int16_t *p = pl_buf;
+    float *p = pl_buf;
     int k, i;
     for (k = 0; k < L_N; k++) {
         dl[k].b = p;
@@ -2420,12 +2419,12 @@ static float head2 = 0.75f, head2_t = 0.75f, head2_v;   /* its place (of the loo
 static float fb_lean;                            /* 0..1: how much of the feedback is the second head's */
 static float hg[4] = {1.0f, 0.0f, 0.0f, 1.0f};   /* the heads' pan gains: 1 left, 1 right, 2 left, 2 right */
 static uint32_t head_left;                       /* samples until the second head may move */
-#define PLEX_N 3550                              /* 160 ms at 22.05 kHz (0.10.28: half rate, half the RAM; it darkens
-                                                  * every repeat anyway) */
-#define PLEX_TAP 1350                            /* the right's tap: ~100 ms */
+#define PLEX_N 7100                              /* 160 ms at 44.1 kHz (0.10.33: full rate again; at half rate
+                                                  * the bells' high partials folded back as off-key tones) */
+#define PLEX_TAP 2700                            /* the right's tap: ~100 ms */
 static int16_t plex[PLEX_N];
-static int plex_w, plex_ph;
-static float plex_lp, plex_lp2, plex_acc, plex_y0, plex_y1, plex_t0, plex_t1;
+static int plex_w;
+static float plex_lp, plex_lp2;
 
 static inline float tape_read(float d)           /* d quarter-rate samples ago */
 {
@@ -2507,24 +2506,13 @@ static void heads_step(uint32_t n)
 /* one sample of both: the input (a mono send) to the tape's heads (el, er) and the Echoplex (xl, xr) */
 static inline void echoes(float in, float *el, float *er, float *xl, float *xr)
 {
-    float y, yt;                                 /* the Echoplex: 160 ms, fed back, darker; every other sample, the
-                                                  * two in between averaged in and the reads eased between */
-    if (plex_ph) {
-        int t = plex_w - PLEX_TAP;
-        plex_y0 = plex_y1, plex_t0 = plex_t1;
-        plex_y1 = (float)plex[plex_w] * (1.0f / 12000.0f);
-        plex_t1 = (float)plex[t < 0 ? t + PLEX_N : t] * (1.0f / 12000.0f);
-        plex[plex_w] = s16(0.5f * (plex_acc + in) + 0.55f * plex_lp);
-        if (++plex_w >= PLEX_N)
-            plex_w = 0;
-        y = plex_y0 + 0.5f * (plex_y1 - plex_y0), yt = plex_t0 + 0.5f * (plex_t1 - plex_t0);
-    } else {
-        plex_acc = in;
-        y = plex_y1, yt = plex_t1;
-    }
-    plex_ph ^= 1;
+    float y = (float)plex[plex_w] * (1.0f / 12000.0f);         /* the Echoplex: 160 ms, fed back, darker */
+    int t = plex_w - PLEX_TAP;
     plex_lp += 0.35f * (y - plex_lp);
-    plex_lp2 += 0.35f * (yt - plex_lp2);
+    plex_lp2 += 0.35f * ((float)plex[t < 0 ? t + PLEX_N : t] * (1.0f / 12000.0f) - plex_lp2);
+    plex[plex_w] = s16(in + 0.55f * plex_lp);
+    if (++plex_w >= PLEX_N)
+        plex_w = 0;
     *xl = plex_lp;
     *xr = plex_lp2;
     tape_acc += in + 0.3f * plex_lp;
@@ -2721,14 +2709,13 @@ void en_init(void)
 {
     int i;
     for (i = 0; i <= SN; i++)
-        sint[i] = (int16_t)(32767.0f * fm_sinf((float)i * (FM_TWO_PI / (float)SN)) + (i < SN / 2 ? 0.5f : -0.5f));
+        sint[i] = fm_sinf((float)i * (FM_TWO_PI / (float)SN));
     plate_init();
     for (i = 0; i < TAPE_N; i++)
         tape[i] = 0;
     for (i = 0; i < PLEX_N; i++)
         plex[i] = 0;
-    tape_w = plex_w = tape_ph = plex_ph = 0;
-    plex_acc = plex_y0 = plex_y1 = plex_t0 = plex_t1 = 0.0f;
+    tape_w = plex_w = tape_ph = 0;
     head2 = head2_t = 0.75f;
     head2_v = 0.0f;
     echo_len = 0.0f;

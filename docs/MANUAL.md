@@ -669,6 +669,12 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Smoother playing again (0.10.33)
+
+0.10.28's memory savings made the reverb and the instruments' tones much more work for the FM-1, and the busy acts
+(Rooftop, Dance) skipped. The reverb and the tone table are back to how they were (the memory is there now), and the
+short Echoplex echo is back at full quality: at half rate the bells' highest overtones came back as off-key tones.
+
 ### Parts leave and come back in time (0.10.32)
 
 The bass and the drums no longer fade out in a blink. Leaving, a part plays only its quarter notes for a bar (the
