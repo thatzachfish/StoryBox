@@ -101,6 +101,7 @@ void en_lab(int rv_half, int tape8);
 void en_nature(int which, int level);            /* (0.10.31) 0 Rain, 1 Night, 2 Thunder: 0..100 */             /* (0.10.30) tests to hear: the reverb at half rate, the tape 8-bit */
 void en_set(int param, int value);
 void en_pool(uint32_t pool);                   /* the scale, relative to the root (bit 0 always set) */
+void en_pool_next(uint32_t pool);              /* (0.10.32) the same, on the next bar (with en_prog: an act's start) */
 void en_play(int on);
 void en_play_tape(int on);
 extern volatile uint8_t en_winding_down;                       /* (0.10.14) PLAY's: stopping winds down like a tape, starting winds up */                          /* the garden grows / rests (the tails ring on) */

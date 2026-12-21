@@ -633,6 +633,7 @@ static void post(uint32_t c, int a, int b)
 }
 void en_set(int p, int v) { post(C_SET, p, v); }
 void en_pool(uint32_t pool) { post(C_POOL, 0, (int)(pool & 0xFFFu)); }
+void en_pool_next(uint32_t pool) { post(C_POOL, 1, (int)(pool & 0xFFFu)); }   /* (0.10.32) on the next bar */
 void en_play(int on) { post(C_PLAY, on, 0); }
 void en_play_tape(int on) { post(C_PLAY, on, 1); }   /* (0.10.14) PLAY's: stopping winds down like a tape, starting winds up */
 void en_next(void) { post(C_NEXT, 0, 0); }
@@ -776,6 +777,19 @@ static uint8_t ds, ds_req, ds_ret;               /* (0.8.13) the drum solo: on (
                                                   * (1 asked, 2 this bar the fill) */
 volatile uint8_t en_ds;                          /* (UI) 0 off, 1 soloing, 2 starting or ending */
 volatile uint8_t en_bd;
+/* (0.10.32) the bass and the drums leave and come back by density, not by volume (an idea from DUBPLATE's arranger,
+ * written afresh): leaving, a part plays only its quarter notes for a bar (the drums' hats only its first half: the
+ * half bar before it goes, kick and snare), then nothing; coming back the same way, quarters then all. Notes keep their
+ * tails. A drop (the breakdown's end, the drum solo's) or PLAY brings them back at once. dn: 2 all, 1 quarters, 0 out
+ * ([0] the bass, [1] the drums); dn_late: thinned too near the bar's end, so a bar more of quarters; lv_out: its level
+ * turned to 0 while playing, held until it has gone */
+static uint8_t dn[2] = {2, 2}, dn_late[2], lv_out[2];
+#define DN_Q (bar_pos % 4 == 0)
+#define DR_ON (dn[1] == 2 || (dn[1] == 1 && DN_Q))
+#define DR_HAT (dn[1] == 2 || (dn[1] == 1 && DN_Q && bar_pos < en_bar_len / 2))
+#define BS_ON (dn[0] == 2 || (dn[0] == 1 && DN_Q))
+static uint8_t bs_q;                             /* the bass thinned: sounding, a quarter note's first sixteenth */
+static uint32_t pool_next;                       /* (0.10.32) a new act's scale, on the next bar (0 none) */
 /* StoryBox: a named chord in play (chord_x): its tones and its bass (-1: the root), absolute pitch classes */
 static int chord_x, x_pcs[4], x_n, x_bass = -1;
 static float tension;                           /* Tension, 0..1 */
@@ -2021,6 +2035,46 @@ static void sting_fire(void)                     /* its notes as bells, moved wi
     sting_pend = -1;
 }
 static void horn_step(void);
+static void apply(int p, int v);
+static void pool_set(uint32_t p);
+static int dn_want(int i)                        /* (0.10.32) 2: the part should be playing, 0: not */
+{
+    if (en_g_on)
+        return 2;
+    if (i == 0)
+        return mute_mask >> 2 & 1u || bd || ds || lv_out[0] || par[P_BASS] <= 0 ? 0 : 2;
+    return mute_mask >> 3 & 1u || bd || pulse_rest || lv_out[1] || par[P_PULSE] <= 0 ? 0 : 2;
+}
+static void dn_snap(void)                        /* a drop, PLAY: all at once */
+{
+    dn[0] = (uint8_t)dn_want(0), dn[1] = (uint8_t)dn_want(1);
+    dn_late[0] = dn_late[1] = 0;
+}
+static void dn_step(int bar)                     /* each sixteenth, after the bar's news */
+{
+    int i;
+    for (i = 0; i < 2; i++) {
+        const int w = dn_want(i);
+        if (bar) {
+            if (dn[i] == 1) {
+                if (dn_late[i])
+                    dn_late[i] = 0;              /* (thinned in the bar's last beat: a whole bar of quarters yet) */
+                else
+                    dn[i] = (uint8_t)w;
+            } else if (dn[i] != w) {
+                dn[i] = 1;
+                dn_late[i] = 0;
+            }
+        } else if (dn[i] != 1 && dn[i] != w) {   /* asked mid-bar: quarters from now */
+            dn[i] = 1;
+            dn_late[i] = (uint8_t)(bar_pos >= en_bar_len - 4);
+        }
+        if (dn[i] == 0 && lv_out[i]) {           /* gone: its level to 0 at last */
+            lv_out[i] = 0;
+            apply(i ? P_PULSE : P_BASS, 0);
+        }
+    }
+}
 static void tick(void)
 {
     int d, l;
@@ -2033,11 +2087,13 @@ static void tick(void)
             bd_req = 0;
             bd = 1;
             bd_ret = 0;
-        } else if (bd_ret == 1) {                /* coming back: this bar is the fill */
+        } else if (bd_ret == 1 && (en_barno & 3u) == 0u) {   /* coming back: the phrase's last bar is the fill
+                                                  * (0.10.32: the drop lands on the phrase's first bar) */
             bd_ret = 2;
         } else if (bd_ret == 2) {                /* and back */
             bd = 0;
             bd_ret = 0;
+            dn_snap();
             drum_hit(0, 1.0f, 0);                /* landing on the one */
         }
         en_bd = (uint8_t)(bd ? (bd_ret ? 2 : 1) : 0);
@@ -2051,6 +2107,7 @@ static void tick(void)
         } else if (ds_ret == 2) {                /* and back, on the one */
             ds = 0;
             ds_ret = 0;
+            dn_snap();
             drums_pattern();
             drum_hit(0, 1.0f, 0);
         }
@@ -2061,26 +2118,39 @@ static void tick(void)
     if (bar) {                                  /* a bar: Evolve's rests and turns */
         if (pulse_rest > 0)
             pulse_rest--;
-        else if (!ds && frand() < evolve * 0.015f * (1.0f - 0.01f * (float)par[P_GROOVE]))
-            pulse_rest = 2 + irand(3);           /* a short breath: 2 to 4 bars (less with Groove) */
+        else if (!ds && (en_barno & 3u) == 1u && frand() < evolve * 0.06f * (1.0f - 0.01f * (float)par[P_GROOVE]))
+            pulse_rest = frand() < 0.7f ? 3 : 7; /* a breath (less with Groove); (0.10.32) from a phrase's first bar: a
+                                                  * bar of quarters, out, a bar of quarters, and back whole on the next
+                                                  * phrase (or the one after) */
         en_pulse_rest = (uint8_t)(pulse_rest > 0);
         if (frand() < evolve * 0.25f * (1.0f - 0.01f * (float)par[P_GROOVE]))
             drums_evolve();                      /* (Groove steadies them: at 100 they stay put) */
     }
+    if (bar && pool_next) {                      /* (0.10.32) a new act's scale, on its first bar */
+        pool_set(pool_next);
+        pool_next = 0;
+    }
+    dn_step(bar);
+    bs_q = (uint8_t)(dn[0] == 1 && DN_Q);
+    if (bs_q) {                                  /* (0.10.32) the bass on the quarters: struck anew each */
+        bass.pluck = 1.0f;
+        bass.thump = fm_maxf(bass.thump, 0.8f);
+        bass.tk = 1.0f;
+    }
     if (bar)                                    /* StoryBox: a phrase's last bar (of four) may end in a fill: more
                                                  * surely with Structure, more often with Energy */
         fill_bar = ds ? ((en_barno & 1u) == 0u && frand() < 0.7f) || ds_ret == 2   /* (0.8.13: the solo, every other bar) */
-                      : (en_barno & 3u) == 0u && !pulse_rest && !bd && drum_kb[0] > 0 &&
+                      : (en_barno & 3u) == 0u && dn[1] == 2 && drum_kb[0] > 0 &&
                             frand() < (0.2f + 0.45f * (float)par[P_GROOVE] * 0.01f) * (0.7f + 0.3f * energy);
     if (bar)
         fill_tom = ((par[P_KIT] >= 1 && par[P_KIT] <= 3) || par[P_KIT] == 6) && frand() < 0.55f;   /* (0.8.18) half the fills on the toms */
-    if (par[P_KIT] == 3 && en_bar_len == 16 && !pulse_rest && !bd && par[P_PULSE] > 0) {   /* Lounge: the cross-stick */
+    if (par[P_KIT] == 3 && en_bar_len == 16 && DR_ON && par[P_PULSE] > 0) {   /* Lounge: the cross-stick */
         int b = bar_pos;
         if (b == 12)
             snare_hit((0.55f + 0.15f * frand()) * pa);
         else if ((b == 6 || b == 14) && frand() < 0.08f + 0.15f * (energy + 1.0f) * 0.5f)
             snare_hit(0.2f * pa);
-    } else if (par[P_KIT] && en_bar_len == 16 && !pulse_rest && !bd && par[P_PULSE] > 0) {   /* the backbeat kit (and
+    } else if (par[P_KIT] && en_bar_len == 16 && DR_ON && par[P_PULSE] > 0) {   /* the backbeat kit (and
                                                                                      * Bright's: a clap on two, four) */
         int b = bar_pos;
         if (b == 4 || b == 12)
@@ -2090,14 +2160,14 @@ static void tick(void)
         else if ((par[P_KIT] == 1 || par[P_KIT] == 6) && (b == 3 || b == 10) && frand() < 0.06f + 0.2f * (energy + 1.0f) * 0.5f)
             snare_hit((0.1f + 0.06f * frand()) * pa);    /* (0.8.5) hip-hop's ghosts: the "a" before the backbeat, the
                                                           * "and" of three */
-    } else if (par[P_KIT] && en_bar_len == 12 && !pulse_rest && !bd && par[P_PULSE] > 0) {   /* a waltz's: pah, pah */
+    } else if (par[P_KIT] && en_bar_len == 12 && DR_ON && par[P_PULSE] > 0) {   /* a waltz's: pah, pah */
         int b = bar_pos;
         if (b == 4 || b == 8)
             snare_hit((0.38f + 0.12f * frand() + (b == 8 ? 0.08f : 0.0f)) * pa);
         else if (b == 11 && frand() < 0.1f + 0.2f * (energy + 1.0f) * 0.5f)
             snare_hit(0.15f * pa);
     }
-    if (!pulse_rest && !bd && drum_kb[0] > 0 && !fill_bar && bar_pos == en_bar_len - 2 &&
+    if (dn[1] == 2 && drum_kb[0] > 0 && !fill_bar && bar_pos == en_bar_len - 2 &&
         !(drum_pat[0] >> drum_pos[0] & 1u) && frand() < 0.08f + 0.1f * (energy + 1.0f))
         drum_hit(0, (0.5f + 0.15f * frand()) * pa, 0);   /* now and then a kick leading into the bar */
     if (fill_bar && fill_tom && bar_pos >= en_bar_len - 4 && bd_ret != 2) {   /* (0.8.18) a fill round the toms: high,
@@ -2116,13 +2186,13 @@ static void tick(void)
         else if (!par[P_KIT] && f == 2)
             drum_hit(0, 0.6f * pa, 0);
     }
-    if (par[P_KIT] == 5 && !pulse_rest && !bd && par[P_PULSE] > 0 && en_bar_len == 16 &&
+    if (par[P_KIT] == 5 && DR_HAT && par[P_PULSE] > 0 && en_bar_len == 16 &&
         (0x5AB5u >> (bar_pos & 15) & 1u)) {     /* (0.8.20) Highlife's bell: the West African timeline (x.x.x.xx.x.x.x.x
                                                   * reversed into bits), the low tone on its last two strokes of a half */
         const int p = bar_pos & 15;
         bell_hit(p == 5 || p == 12 ? 0 : 1, (p == 0 ? 0.75f : 0.55f) + 0.1f * frand(), (int)(sixteenth & 1u));
     }
-    if ((par[P_KIT] == 1 || par[P_KIT] == 4 || par[P_KIT] == 5) && !pulse_rest && !bd && par[P_PULSE] > 0 && drum_kb[1] > 0) {   /* (0.8.18)
+    if ((par[P_KIT] == 1 || par[P_KIT] == 4 || par[P_KIT] == 5) && DR_HAT && par[P_PULSE] > 0 && drum_kb[1] > 0) {   /* (0.8.18)
                                                   * the shaker: the eighths, and with Energy the sixteenths between */
         const float e = (energy + 1.0f) * 0.5f;
         if (!(sixteenth & 1u))
@@ -2132,7 +2202,7 @@ static void tick(void)
     }
     for (d = 0; d < EN_NDRUM; d++) {
         int p = drum_pos[d];
-        if (drum_pat[d] >> p & 1u && !pulse_rest && !bd && !(fill_bar && d == 1 && bar_pos >= en_bar_len - 4))
+        if (drum_pat[d] >> p & 1u && (d ? DR_HAT : DR_ON) && !(fill_bar && d == 1 && bar_pos >= en_bar_len - 4))
             drum_hit(d, ((p == 0 ? 0.95f : (p & 3) == 0 ? 0.75f : 0.55f) + 0.25f * frand()) * pa,   /* accents */
                      (int)(sixteenth & 1u));
         en_drum_pos[d] = drum_pos[d];
@@ -2504,6 +2574,15 @@ static void apply(int p, int v)
         v = pi->lo;
     if (v > pi->hi)
         v = pi->hi;
+    if ((p == P_BASS || p == P_PULSE) && !en_g_on) {   /* (0.10.32) a playing part turned to 0: it leaves by density,
+                                                  * its level held till it has gone */
+        const int i = p == P_PULSE;
+        if (v == 0 && par[p] > 0 && en_playing && dn[i]) {
+            lv_out[i] = 1;
+            return;
+        }
+        lv_out[i] = 0;
+    }
     par[p] = (int16_t)v;
     switch (p) {
     case P_PAD: pad_vol = (float)(v * v) * 0.0001f; break;
@@ -2513,7 +2592,7 @@ static void apply(int p, int v)
     case P_ENERGY:                               /* Energy: the levels, the hits and the brightness again, through it */
         energy = (float)(v - 50) * 0.02f;
         apply(P_BELLS, par[P_BELLS]);
-        apply(P_PULSE, par[P_PULSE]);
+        apply(P_PULSE, lv_out[1] ? 0 : par[P_PULSE]);
         apply(P_BRIGHT, par[P_BRIGHT]);
         drums_pattern();
         break;
@@ -3405,8 +3484,18 @@ static void play_start(int from_top)
             loop_pos[i] = 0;
     }
     pulse_left = 0.0f;
+    for (i = 0; i < 2; i++)                      /* (0.10.32) PLAY: every part as it should be, at once */
+        if (lv_out[i]) {
+            lv_out[i] = 0;
+            apply(i ? P_PULSE : P_BASS, 0);
+        }
     en_playing = 1;
     pad_gate = 1.0f;
+    dn_snap();
+    if (pool_next) {
+        pool_set(pool_next);
+        pool_next = 0;
+    }
     for (i = 0; i < EN_NPAD; i++)               /* from silence: the breaths start over, overlapping */
         if (pad[i].amp < 1e-4f) {
             pad[i].t = START_T[i];
@@ -3453,7 +3542,12 @@ static void drain(void)
             if (a < P_NPARAMS)
                 apply(a, b);
             break;
-        case C_POOL: pool_set((uint32_t)b & 0xFFFu); break;
+        case C_POOL:
+            if (a && en_playing && !en_g_on)     /* (0.10.32) on the next bar, with the act's progression */
+                pool_next = ((uint32_t)b & 0xFFFu) | 1u;
+            else
+                pool_set((uint32_t)b & 0xFFFu), pool_next = 0;
+            break;
         case C_PLAY:
             if (b) {                             /* (0.10.14) PLAY's, by tape */
                 tape_play(a);
@@ -3985,7 +4079,7 @@ static void acid_step(void)                      /* each sixteenth (tick) */
     const int i = ac.step & 15, root = 36 + (int)(bass.target + 0.5f) % 12;
     if ((ac.step & 15) == 0 && frand() < evolve * 0.5f)   /* Evolve: a step changed now and then, on the bar */
         acid_gen_step((int)(frand() * 16.0f) & 15);
-    if (ac.on[i]) {
+    if (ac.on[i] && BS_ON) {                     /* (0.10.32: thinned, only the quarters') */
         int n = root + ac.iv[i];
         while (n < 33)
             n += 12;
@@ -4068,8 +4162,9 @@ static void render_bass(uint32_t n)
     }
     const float g = bass_vol * 0.42f * mg[2] * (pres ? (par[P_BSOUND] == 5 ? 3.4f : 1.2f) : 1.0f),   /* (brief 002: Thump
                                                   * up to the rest; the bass +1.5 dB) */
-                tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
+                tgt = en_playing && !bass.rest && (en_g_on || dn[0] == 2 || (dn[0] == 1 && bs_q)) ? 1.0f : 0.0f,
                 rate = en_g_on ? (tgt > 0.0f ? 1.0f / (0.004f * EN_SR) : 1.0f / (0.06f * EN_SR))   /* (0.10.3) Groove: played */
+                       : dn[0] == 1 ? (tgt > 0.0f ? 1.0f / (0.006f * EN_SR) : 1.0f / (0.09f * EN_SR))   /* (0.10.32) quarters */
                                : tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
     float ph = bass.ph, amp = bass.amp, inc;
     if (amp < 1e-5f && !en_playing) {
@@ -7409,13 +7504,19 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
     int i;
     {                                            /* the mutes and the breakdown: each layer's gain, quickly (40 ms) */
         int l;
-        const float k = fm_minf((float)n / (0.04f * EN_SR), 1.0f);
+        const float k = fm_minf((float)n / (0.04f * EN_SR), 1.0f), ks = fm_minf((float)n / (0.6f * EN_SR), 1.0f);
         for (l = 0; l < 4; l++) {
             float t = mute_mask >> l & 1u ? 0.0f : 1.0f;
-            if (bd && (l == 2 || (l == 3 && bd_ret != 2)))
-                t = 0.0f;
             if (ds && l != 3)                    /* (0.8.13) the drum solo: only the drums */
                 t = 0.0f;
+            if (l >= 2) {                        /* (0.10.32) the bass and the drums: their notes thin out and stop
+                                                  * (dn); what still rings lets go over a bar's time, not 40 ms */
+                t = dn[l - 2] || (l == 3 && bd_ret == 2) ? 1.0f : 0.0f;
+                if (!en_g_on && t < mg[l]) {
+                    mg[l] += (t - mg[l]) * ks;
+                    continue;
+                }
+            }
             if (en_g_on)                         /* (0.10.4) Groove: its lanes have their own mutes; the story's are
                                                   * set aside (its bass resting in an act silenced the Bass lane) */
                 t = 1.0f;

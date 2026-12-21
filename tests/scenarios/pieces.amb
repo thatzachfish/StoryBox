@@ -7,11 +7,11 @@ tap HOME
 # (0.8.3: Pre-show starts wandering: Perform here, the acts by hand)
 spin K4 -60
 expect view 0
-# a tap on G3 (act 2, Warm Up): it waits for the next phrase, then glides over one
+# a tap on G3 (act 2, Warm Up): it waits for the phrase line (0.10.32: four bars), then glides over two
 tapkey 2
 wait 100
 expect piece 0
-wait 13000
+wait 21000
 expect piece 1
 expect par3 62
 shot warmup.png
@@ -33,7 +33,7 @@ expect piece 3
 expect par3 40
 # back to Warm Up: as it was left
 tapkey 2
-wait 15000
+wait 21000
 expect piece 1
 expect par1 50
 # SAVE held: Warm Up's recipe again
@@ -43,13 +43,13 @@ release SAVE
 expect par1 55
 # the stories: the white key F4 is Palm Wine (0.8.20), from its first act
 tapkey 12
-wait 15000
+wait 21000
 expect piece 8
 expect par18 116
 shot palmwine.png
 # the next act, G3 (Palm Wine's second; 0.10.23: PRESETS is the filter now)
 tapkey 2
-wait 15000
+wait 21000
 expect piece 9
 # EDIT: LEAD, its page; again: back to the acts, and Home
 tap EDIT

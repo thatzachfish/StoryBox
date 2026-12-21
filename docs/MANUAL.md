@@ -669,6 +669,19 @@ minutes and with Energy). Doors, Squelch, Strobe, Sunrise. A4 **Rooftop** (Riebe
 at 80, swung, a Rhodes, a sub bass, vibes and a kalimba. Dusk, Cypher, Rain, Late Night. The Bass page's Sound has
 Acid for any story.
 
+### Parts leave and come back in time (0.10.32)
+
+The bass and the drums no longer fade out in a blink. Leaving, a part plays only its quarter notes for a bar (the
+drums keep just kick and snare for that bar's second half), then stops, and its last notes ring out. Coming back it
+does the same in reverse: a bar of quarters, then everything. This happens when you mute them, when an act leaves
+them out, when the breakdown starts, and when Evolve gives the drums a rest. The end of a breakdown (the drop) and
+PLAY still bring everything back at once.
+
+Music now moves in four-bar phrases. An act you tap starts changing on the last bar of a phrase, so the new act's
+chords begin on the next phrase's first bar (it can take a few seconds longer to arrive than before). The breakdown's
+drop waits for a phrase's first bar too, with its fill on the bar before. Evolve's drum rests start on a phrase and
+come back whole on a later one.
+
 ### Rain, Night and Thunder (0.10.31)
 
 The Nature page has all four now, each its own level: **Surf** (the act's, as before), and new, the same in every

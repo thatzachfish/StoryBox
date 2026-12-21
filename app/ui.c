@@ -349,8 +349,11 @@ static const char *mode_name(void)             /* (StoryBox says major or minor,
  * A knob turned meanwhile stays where it is put. Vibe moves on to another act of the story by itself every
  * few phrases (Wander), slowly. */
 #define PHRASE_BARS 2u                         /* a phrase: two bars (of 4/4 or 3/4) */
+#define LINE_BARS 4u                           /* (0.10.32) a phrase line: four bars. An act asked for (a tap) starts on
+                                                  * the last bar of four, gliding over two, so its middle (its scale, its
+                                                  * chords from the top, the switches) lands on the next phrase's first bar */
 static struct {
-    uint8_t on, mid;                           /* gliding; the switches done */
+    uint8_t on, mid, quick;                    /* gliding; the switches done; (0.10.32) queued: on the phrase line */
     int8_t pending;                            /* a piece waiting for the next phrase, or -1 */
     uint8_t piece;                             /* the piece gliding to */
     int16_t from[P_NPARAMS], to[P_NPARAMS];
@@ -381,10 +384,11 @@ static const char *fx_name(int i)               /* (0.8.14) a punch-in's name: A
 
 static uint32_t fade_ms(void) { return 1000u * proj_fade_s[proj.fade < NFADE ? proj.fade : NFADE - 1]; }
 static uint32_t phrase_ms(void) { return PHRASE_BARS * en_bar_len * 60000u / ((uint32_t)proj.par[P_TEMPO] * 4u); }
+static uint32_t line_ms(void) { return LINE_BARS * en_bar_len * 60000u / ((uint32_t)proj.par[P_TEMPO] * 4u); }
 static uint32_t wander_phrases(void)           /* (0.8.7) by time, whatever the tempo: in order (1..50) 5 min .. 2 min an
                                                   * act; roaming (51..100) 90 s .. 10 s; in whole phrases */
 {
-    uint32_t w = proj.wander, sec = w <= 50u ? 300u - (w - 1u) * 180u / 49u : 90u - (w - 51u) * 80u / 49u, pm = phrase_ms();
+    uint32_t w = proj.wander, sec = w <= 50u ? 300u - (w - 1u) * 180u / 49u : 90u - (w - 51u) * 80u / 49u, pm = line_ms();
     uint32_t n = (sec * 1000u + pm / 2u) / (pm ? pm : 1u);
     return n < 1u ? 1u : n;
 }
@@ -407,6 +411,7 @@ static void tr_start(int piece, uint32_t ms)
     tr.rate = 1.0f / (float)(ms ? ms : 1u);
     tr.on = 1;
     tr.mid = 0;
+    tr.quick = 0;
     tr.last_ms = plat_ms();
     tr.phrases = 0;
 }
@@ -503,13 +508,13 @@ static void tr_tick(void)
     if (ui.groove) {                             /* (0.10.4) Groove: the story's Wander and Improv rest (no drifting to
                                                   * another act, no tempo or sounds moving on their own) */
         tr.on = 0;
-        tr.last_phrase = en_barno / PHRASE_BARS;
+        tr.last_phrase = en_barno / LINE_BARS;
         tr.last_ms = plat_ms();
         return;
     }
     imp_sound_tick();
     chord_hist_tick();
-    uint32_t now = plat_ms(), phrase = en_barno / PHRASE_BARS;
+    uint32_t now = plat_ms(), phrase = en_barno / LINE_BARS;
     int p;
     if (phrase != tr.last_phrase) {             /* a new phrase: a queued act starts, Vibe counts */
         tr.last_phrase = phrase;
@@ -517,6 +522,12 @@ static void tr_tick(void)
             int i = tr.pending;
             tr.pending = -1;
             tr_start(i, phrase_ms());
+            tr.quick = 1;                        /* (0.10.32) its scale and its chords from the top on the next bar,
+                                                  * the phrase's first: the engine waits for it */
+            tr.mid = 1;
+            proj.pool = tr.to_pool;
+            en_pool_next(proj.pool);
+            en_prog(tr.piece);
         } else if (proj.wander && !tr.on && en_playing && ++tr.phrases >= wander_phrases()) {
             int a = proj.piece % EN_NACT, b;
             tr.rng = tr.rng * 1664525u + 1013904223u + now;
@@ -543,6 +554,10 @@ static void tr_tick(void)
                 continue;
             if (switch_p(p))
                 v = tr.t >= 0.5f ? tr.to[p] : tr.from[p];
+            else if ((p == P_BASS || p == P_PULSE) && (tr.from[p] == 0) != (tr.to[p] == 0))
+                v = tr.quick || tr.t >= 0.5f ? tr.to[p] : tr.from[p];   /* (0.10.32) the bass or the drums leaving or
+                                                  * coming in: all at once, and the engine thins them over a bar (on
+                                                  * an act asked for: the bar before the phrase line) */
             else
                 v = tr.from[p] + (int)((float)(tr.to[p] - tr.from[p]) * e + (tr.to[p] >= tr.from[p] ? 0.5f : -0.5f));
             if (v != proj.par[p]) {
@@ -1284,7 +1299,7 @@ static void knob_text(int k, char *b)
             ;
     } else if (k == K_WANDER) {                   /* Vibe: moves on every N phrases, in order up to 50, then roaming */
         {                                         /* how long an act lasts, at this tempo */
-            uint32_t sec = (wander_phrases() * phrase_ms() + 500u) / 1000u;
+            uint32_t sec = (wander_phrases() * line_ms() + 500u) / 1000u;
             if (sec < 60u) {
                 itoa_u(sec, b);
                 while (*b)
